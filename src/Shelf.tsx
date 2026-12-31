@@ -1,3 +1,4 @@
+import { FeatureVisual } from './FeatureVisual'
 import { groupedSeries } from './Updates'
 import { useMemo, useState } from 'react'
 import {
@@ -61,21 +62,12 @@ export function Featured({
   const demo = b.seriesKey === 'night-mail'
   const complete = b.translated > 0 && b.total === b.translated
   return (
-    <section className={'featured ' + (demo ? 'night-mail' : 'neutral')} aria-label="当前漫画">
-      {demo ? (
-        <img className="feature-art" src="/art/sky.webp" alt="" fetchPriority="high" />
-      ) : (
-        <div className="alt-art">
-          <div className="art-ink" />
-          <div className="hero-cover">
-            <Cover book={b} />
-          </div>
-        </div>
-      )}
+    <section className="featured issue" aria-label="当前漫画">
+      <FeatureVisual key={[b.id, b.cover, b.position, b.available].join('/')} book={b} />
       <div className="feature-content">
         <div className="eyebrow">
           {b.lastRead ? <History size={15} /> : <Bookmark size={14} fill="currentColor" />}
-          {b.lastRead ? '继续阅读' : demo ? '原创示例' : '最近收藏'}
+          {b.lastRead ? '上次读到' : demo ? '原创示例' : '最近收藏'}
         </div>
         <div className="feature-heading">
           <h2 title={b.title}>{b.title}</h2>

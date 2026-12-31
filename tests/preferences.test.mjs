@@ -232,3 +232,65 @@ test('模型地址与凭证限制', () => {
   )
   assert.throws(() => config({ provider: 'deepseek', model: 'sk-' + randomUUID() }))
 })
+
+test('对白润色只用指定的文本模型，校验目标与序号后交给读者选择', async (t) => {
+  const service = await startWorkspace({ empty: false })
+  let duplicate = false
+  const backend = await mockProvider({
+    polish: (rows) =>
+      rows
+        .map(([id, , draft]) => ({ text: duplicate ? '1' : id, zh: draft + '。', box: [0, 0, 0, 0] }))
+        .reverse(),
+  })
+  t.after(async () => {
+    backend.close()
+    await service.close()
+  })
+  const api = service.request
+  await api('settings', 'PUT', {
+    provider: 'custom',
+    model: 'mock-writer',
+    visionModel: 'mock-vision',
+    endpoint: backend.url,
+    target: 'zh-Hans',
+    tone: 'natural',
+  })
+  await api('terms', 'POST', { source: 'wings', target: '翅膀' })
+  await api('terms', 'POST', { source: 'lighthouse', target: '灯塔' })
+  const { books, settings } = await api('state')
+  const bookId = books[0].id
+  const before = await api('books/' + bookId + '/translations')
+  const body = {
+    bookId,
+    expected: settings,
+    content: ['WAIT!', 'MY WINGS!'],
+    revisions: ['等等', '我的翅膀'],
+  }
+  await assert.rejects(api('text', 'POST', { ...body, revisions: ['甲'] }), (e) => e.status === 400)
+  for (const key of ['target', 'model', 'provider', 'endpoint', 'tone']) {
+    await assert.rejects(
+      api('text', 'POST', { ...body, expected: { ...settings, [key]: 'changed' } }),
+      (e) => e.status === 409
+    )
+  }
+  assert.equal(backend.calls.length, 0)
+  const { blocks } = await api('text', 'POST', body)
+  assert.equal(backend.calls.length, 1)
+  const call = backend.calls[0]
+  assert.equal(call.image, false)
+  assert.equal(call.model, 'mock-writer')
+  assert.match(call.prompt, /上下文|通读整页/)
+  assert.match(call.prompt, /wings/)
+  assert.doesNotMatch(call.prompt, /lighthouse/)
+  assert.deepEqual(
+    blocks.map((b) => b.zh),
+    ['等等。', '我的翅膀。']
+  )
+  assert.deepEqual(
+    blocks.map((b) => b.text),
+    body.content
+  )
+  duplicate = true
+  await assert.rejects(api('text', 'POST', body), (e) => e.status === 502)
+  assert.deepEqual(await api('books/' + bookId + '/translations'), before)
+})

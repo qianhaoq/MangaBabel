@@ -47,7 +47,16 @@ export type Book = {
   note?: string
 }
 export type Chapter = { url: string; chapter: string; subtitle?: string; date?: string }
-export type Block = { id: string; text: string; zh: string; box: Box | null; bg?: string; vertical?: boolean }
+export type Block = {
+  id: string
+  text: string
+  zh: string
+  box: Box | null
+  bg?: string
+  vertical?: boolean
+  fixedFlow?: boolean
+  solid?: boolean
+}
 export type Brief = {
   idx: number
   version: number

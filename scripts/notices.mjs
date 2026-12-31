@@ -48,4 +48,8 @@ notices.push(
   'Ma Shan Zheng · https://github.com/google/fonts/tree/main/ofl/mashanzheng\nConverted to WOFF2 with FontTools.\n\n' +
     read('assets/fonts/OFL.txt')
 )
+notices.push(
+  'LXGW WenKai Medium v1.530 · https://github.com/lxgw/LxgwWenKai/releases/tag/v1.530\nWeb font converted to WOFF2 using FontTools.\n\n' +
+    read('assets/fonts/OFL-WenKai.txt')
+)
 fs.writeFileSync('THIRD_PARTY_NOTICES.txt', notices.join('\n\n' + '-'.repeat(67) + '\n\n') + '\n')

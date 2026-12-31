@@ -1,3 +1,5 @@
+import { PolishDialog } from './PolishDialog'
+import { isVertical } from './lettering'
 import { InkText, rectStyle } from './InkText'
 import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointer } from 'react'
 import {
@@ -13,6 +15,7 @@ import {
   Copy,
   Download,
   Ellipsis,
+  Feather,
   FileImage,
   FileText,
   ImagePlus,
@@ -257,6 +260,7 @@ function PageCanvas({
                 target={page.target}
                 key={b.id}
                 line={b}
+                aspect={page.height / page.width}
                 width={width}
                 height={height}
                 open={card?.id === b.id}
@@ -354,7 +358,17 @@ function PageCanvas({
     </div>
   )
 }
-export function Reader({ book: b, state: s, actions: a, onClose, initialMode, initialPage, modal }: Props) {
+export function Reader({
+  book: b,
+  state: s,
+  actions: a,
+  onClose,
+  initialMode,
+  initialPage,
+  modal: outerModal,
+}: Props) {
+  const [polishing, setPolishing] = useState(false)
+  const modal = outerModal || polishing
   const target = s.languages[s.settings.target]
   const savedMode = safeRead('mode')
   const [mode, setMode] = useState<Mode>(
@@ -395,6 +409,8 @@ export function Reader({ book: b, state: s, actions: a, onClose, initialMode, in
     (j) => j.bookId === b.id && (j.target || 'zh-Hans') === s.settings.target && !jobLive(j)
   )
   const ready = !!page?.translatedAt
+  const canPolish = blocks.some((bl) => bl.text.trim() && bl.zh.trim())
+  const polishBusy = !!live || !!textJob || saving || loading || !page
   const total = b.total || 1
   const cfg = s.settings
   const draftKey = (p: Page) => 'mangababel.draft.' + p.target + '.' + b.id + '.' + p.idx + '.' + p.version
@@ -747,6 +763,11 @@ export function Reader({ book: b, state: s, actions: a, onClose, initialMode, in
               专注阅读
             </button>
             <div className="line" />
+            {canPolish && (
+              <button disabled={polishBusy} onClick={() => setPolishing(true)}>
+                <Feather /> 润色本页对白
+              </button>
+            )}
             <button
               onClick={async () => {
                 if (dirty && !(await save())) return
@@ -1039,121 +1060,130 @@ export function Reader({ book: b, state: s, actions: a, onClose, initialMode, in
             <div className="tx-scroll">
               {blocks.length > 0 ? (
                 <div className="tx-blocks">
-                  {blocks.map((bl, i) => (
-                    <article
-                      key={bl.id}
-                      id={'block-' + bl.id}
-                      className={'block ' + (bl.id === active ? 'selected' : '')}
-                      onClick={() => activate(bl.id)}
-                      onFocus={() => activate(bl.id)}
-                    >
-                      <div className="block-top">
-                        <button className="block-num" title="定位原文" onClick={() => select(bl.id)}>
-                          {i + 1}
-                        </button>
-                        <div className="block-actions">
+                  {blocks.map((bl, i) => {
+                    const vertical = isVertical(bl, cfg.target, page ? page.height / page.width : 1.5)
+                    const black = bl.bg === '#101010'
+                    return (
+                      <article
+                        key={bl.id}
+                        id={'block-' + bl.id}
+                        className={'block ' + (bl.id === active ? 'selected' : '')}
+                        onClick={() => activate(bl.id)}
+                        onFocus={() => activate(bl.id)}
+                      >
+                        <div className="block-top">
+                          <button className="block-num" title="定位原文" onClick={() => select(bl.id)}>
+                            {i + 1}
+                          </button>
+                          <div className="block-actions">
+                            <IconBtn
+                              label={vertical ? '切为横排' : '切为竖排'}
+                              className="flow-btn"
+                              onClick={() => changeBlock(bl.id, { vertical: !vertical, fixedFlow: true })}
+                            >
+                              {vertical ? '竖' : '横'}
+                            </IconBtn>
+                            <IconBtn
+                              label={black ? '改为白底黑字' : bl.solid ? '恢复自动修底' : '改为黑底白字'}
+                              onClick={() =>
+                                changeBlock(
+                                  bl.id,
+                                  bl.solid && !black
+                                    ? { solid: false }
+                                    : { solid: true, bg: black ? '#ffffff' : '#101010' }
+                                )
+                              }
+                            >
+                              <i className="bg-swatch" style={{ backgroundColor: bl.bg || 'white' }} />
+                            </IconBtn>
+                            <IconBtn
+                              label="重新框定位置"
+                              onClick={() => {
+                                activate(bl.id)
+                                setTool('place')
+                                expand(false)
+                              }}
+                            >
+                              <SquareDashedMousePointer size={14} />
+                            </IconBtn>
+                            <IconBtn
+                              label="加入术语库"
+                              onClick={() => {
+                                const selection = window.getSelection()?.toString()
+                                a.show({
+                                  kind: 'term',
+                                  term: {
+                                    source: selection || bl.text,
+                                    target: selection ? '' : bl.zh,
+                                    scope: b.seriesKey,
+                                  },
+                                })
+                              }}
+                            >
+                              <BookA size={15} />
+                            </IconBtn>
+                            <IconBtn
+                              label="复制这条译文"
+                              onClick={async () => {
+                                await navigator.clipboard.writeText(bl.zh)
+                                a.notice('译文已复制')
+                              }}
+                            >
+                              <Copy size={14} />
+                            </IconBtn>
+                            <IconBtn
+                              label="移除这条对白"
+                              onClick={() => setBlocks(blocks.filter((x) => x !== bl))}
+                            >
+                              <Trash2 size={14} />
+                            </IconBtn>
+                          </div>
+                        </div>
+                        <textarea
+                          className="source-txt"
+                          aria-label={'原文 ' + (i + 1)}
+                          value={bl.text}
+                          onChange={(e) => changeBlock(bl.id, { text: e.target.value })}
+                          placeholder="原文"
+                          rows={Math.min(
+                            5,
+                            Math.max(1, Math.ceil(bl.text.length / (b.lang === 'ja' ? 22 : 36)))
+                          )}
+                        />
+                        <div className="target-wrap">
+                          <textarea
+                            className="target-txt"
+                            aria-label={'译文 ' + (i + 1)}
+                            lang={cfg.target}
+                            dir="auto"
+                            value={bl.zh}
+                            onChange={(e) => changeBlock(bl.id, { zh: e.target.value })}
+                            rows={Math.min(6, Math.max(1, Math.ceil(bl.zh.length / 18)))}
+                            placeholder="输入或生成译文…"
+                          />
                           <IconBtn
-                            label={bl.vertical ? '切为横排' : '切为竖排'}
-                            className="flow-btn"
-                            onClick={() => changeBlock(bl.id, { vertical: !bl.vertical })}
+                            label="按当前原文重新翻译"
+                            disabled={!!textJob || !bl.text.trim()}
+                            onClick={() => translateOne(bl)}
                           >
-                            {bl.vertical ? '竖' : '横'}
+                            {textJob === bl.id ? <Spinner size={13} /> : <Languages size={15} />}
                           </IconBtn>
-                          <IconBtn
-                            label="切换文字底色"
-                            onClick={() =>
-                              changeBlock(bl.id, { bg: bl.bg === '#101010' ? '#ffffff' : '#101010' })
-                            }
-                          >
-                            <i className="bg-swatch" style={{ backgroundColor: bl.bg || 'white' }} />
-                          </IconBtn>
-                          <IconBtn
-                            label="重新框定位置"
+                        </div>
+                        {!bl.box && (
+                          <button
+                            className="text-btn accent"
                             onClick={() => {
-                              activate(bl.id)
                               setTool('place')
+                              activate(bl.id)
                               expand(false)
                             }}
                           >
-                            <SquareDashedMousePointer size={14} />
-                          </IconBtn>
-                          <IconBtn
-                            label="加入术语库"
-                            onClick={() => {
-                              const selection = window.getSelection()?.toString()
-                              a.show({
-                                kind: 'term',
-                                term: {
-                                  source: selection || bl.text,
-                                  target: selection ? '' : bl.zh,
-                                  scope: b.seriesKey,
-                                },
-                              })
-                            }}
-                          >
-                            <BookA size={15} />
-                          </IconBtn>
-                          <IconBtn
-                            label="复制这条译文"
-                            onClick={async () => {
-                              await navigator.clipboard.writeText(bl.zh)
-                              a.notice('译文已复制')
-                            }}
-                          >
-                            <Copy size={14} />
-                          </IconBtn>
-                          <IconBtn
-                            label="移除这条对白"
-                            onClick={() => setBlocks(blocks.filter((x) => x !== bl))}
-                          >
-                            <Trash2 size={14} />
-                          </IconBtn>
-                        </div>
-                      </div>
-                      <textarea
-                        className="source-txt"
-                        aria-label={'原文 ' + (i + 1)}
-                        value={bl.text}
-                        onChange={(e) => changeBlock(bl.id, { text: e.target.value })}
-                        placeholder="原文"
-                        rows={Math.min(
-                          5,
-                          Math.max(1, Math.ceil(bl.text.length / (b.lang === 'ja' ? 22 : 36)))
+                            框定嵌字位置
+                          </button>
                         )}
-                      />
-                      <div className="target-wrap">
-                        <textarea
-                          className="target-txt"
-                          aria-label={'译文 ' + (i + 1)}
-                          lang={cfg.target}
-                          dir="auto"
-                          value={bl.zh}
-                          onChange={(e) => changeBlock(bl.id, { zh: e.target.value })}
-                          rows={Math.min(6, Math.max(1, Math.ceil(bl.zh.length / 18)))}
-                          placeholder="输入或生成译文…"
-                        />
-                        <IconBtn
-                          label="按当前原文重新翻译"
-                          disabled={!!textJob || !bl.text.trim()}
-                          onClick={() => translateOne(bl)}
-                        >
-                          {textJob === bl.id ? <Spinner size={13} /> : <Languages size={15} />}
-                        </IconBtn>
-                      </div>
-                      {!bl.box && (
-                        <button
-                          className="text-btn accent"
-                          onClick={() => {
-                            setTool('place')
-                            activate(bl.id)
-                            expand(false)
-                          }}
-                        >
-                          框定嵌字位置
-                        </button>
-                      )}
-                    </article>
-                  ))}
+                      </article>
+                    )
+                  })}
                 </div>
               ) : (
                 <div className="empty-page">
@@ -1176,9 +1206,17 @@ export function Reader({ book: b, state: s, actions: a, onClose, initialMode, in
               )}
             </div>
             <div className="tx-foot">
-              <span>
-                {dirty ? '有未保存的更改' : ready ? blocks.length + ' 条对白 · 已保存' : '尚未翻译'}
-              </span>
+              <span>{dirty ? '未保存' : ready ? blocks.length + ' 条对白 · 已保存' : '尚未翻译'}</span>
+              {canPolish && (
+                <button
+                  className="btn small light polish-open"
+                  disabled={polishBusy}
+                  onClick={() => setPolishing(true)}
+                >
+                  <Feather size={15} />
+                  润色本页
+                </button>
+              )}
               {dirty && (
                 <IconBtn label="撤销本页更改" onClick={cancelEdits}>
                   <RotateCcw size={16} />
@@ -1191,6 +1229,26 @@ export function Reader({ book: b, state: s, actions: a, onClose, initialMode, in
           </aside>
         )}
       </div>
+      {polishing && page && (
+        <PolishDialog
+          state={s}
+          bookId={b.id}
+          page={idx}
+          lines={blocks}
+          close={() => setPolishing(false)}
+          settings={() => {
+            setPolishing(false)
+            a.show({ kind: 'settings' })
+          }}
+          apply={(updated) => {
+            setBlocks(updated)
+            setPolishing(false)
+            if (!compare) switchMode('bilingual')
+            expand(true)
+            a.notice('已放入校对草稿')
+          }}
+        />
+      )}
     </div>
   )
 }

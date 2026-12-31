@@ -169,29 +169,91 @@
   touch-action: none;
   cursor: crosshair;
 }
+@font-face {
+  font-family: 'Manga Dialogue';
+  src: url('/fonts/LXGWWenKai-Medium.woff2') format('woff2');
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+}
+.retouched {
+  position: absolute;
+  pointer-events: none;
+  z-index: 0;
+}
 .ink-zh {
   position: absolute;
   display: flex;
   align-items: center;
   justify-content: center;
   text-align: center;
-  background: #fff;
-  color: #090909;
-  font-family: 'PingFang SC', 'Heiti SC', 'Microsoft YaHei', sans-serif;
-  font-weight: 650;
+  font-family: Arial, sans-serif;
+  font-weight: 600;
   letter-spacing: 0;
-  line-height: 1.18;
-  border-radius: 7%;
-  cursor: help;
-  box-shadow: 0 0 2px 1px #fff;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  overflow: visible;
+  border-radius: 0;
   user-select: text;
+  print-color-adjust: exact;
+  -webkit-print-color-adjust: exact;
 }
-.ink-zh > span {
-  max-width: 100%;
-  overflow-wrap: anywhere;
-  word-break: normal;
-  white-space: pre-line;
-  text-wrap: balance;
+.ink-zh.cjk,
+.line-content p:lang(zh),
+.line-content p:lang(yue),
+.line-content p:lang(ja) {
+  font-family: 'Manga Dialogue', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  font-weight: 500;
+  -webkit-text-stroke: 0.024em currentColor;
+  letter-spacing: 0.012em;
+}
+.ink-zh.shout {
+  -webkit-text-stroke: 0.058em currentColor;
+}
+.letter-stack {
+  display: flex;
+  flex-flow: column nowrap;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  max-width: none;
+  position: relative;
+}
+.letter-line {
+  display: block;
+  flex: none;
+  white-space: pre;
+  line-height: inherit;
+}
+.letter-line.hangs {
+  margin-inline-end: -0.39em;
+}
+.ink-zh.vertical {
+  writing-mode: vertical-rl;
+  text-orientation: mixed;
+}
+.comic-pause {
+  font-size: 0.8em;
+  letter-spacing: -0.105em;
+  vertical-align: 0.06em;
+}
+.ink-zh[data-kind='paper'],
+.ink-zh[data-kind='tone'],
+.ink-zh[data-kind='reversed'] {
+  --halo: white;
+  text-shadow:
+    -0.09em -0.09em var(--halo),
+    0.09em -0.09em var(--halo),
+    -0.09em 0.09em var(--halo),
+    0.09em 0.09em var(--halo),
+    -0.13em 0 var(--halo),
+    0.13em 0 var(--halo),
+    0 0.13em var(--halo),
+    0 -0.13em var(--halo);
+}
+.ink-zh[data-kind='reversed'] {
+  --halo: #121212;
 }
 .region {
   position: absolute;
@@ -1088,15 +1150,6 @@
     font-size: 11px;
   }
 }
-.ink-zh.vertical {
-  writing-mode: vertical-rl;
-  text-orientation: mixed;
-  letter-spacing: 0.035em;
-}
-.ink-zh.vertical span {
-  max-height: 100%;
-  text-wrap: balance;
-}
 .block-actions .flow-btn {
   font-size: 11px;
   font-weight: 550;
@@ -1185,8 +1238,13 @@
   }
 }
 
-.print-sheets {
-  display: none;
+@media screen {
+  .print-sheets {
+    position: fixed;
+    inset: 0 auto auto -200vw;
+    visibility: hidden;
+    pointer-events: none;
+  }
 }
 @media print {
   @page {
@@ -1225,5 +1283,140 @@
   }
   .print-sheet .ink-zh {
     outline: none;
+  }
+}
+
+.tx-foot .polish-open {
+  padding-inline: 8px;
+  border-color: transparent;
+  box-shadow: none;
+  color: #41423b;
+  background: transparent;
+  flex: none;
+}
+.tx-foot .polish-open:hover {
+  background: #eeeee8;
+}
+.tx-foot > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+.polish .dialog-heading {
+  margin-bottom: 13px;
+}
+.polish .dialog-heading p {
+  margin-top: 4px;
+  overflow-wrap: anywhere;
+}
+.polish-intro,
+.polish-review {
+  font-size: 14px;
+  line-height: 1.65;
+}
+.polish-intro details {
+  margin: 16px 0 6px;
+}
+.polish-intro summary {
+  font-size: 13px;
+  cursor: pointer;
+  width: max-content;
+  font-weight: 600;
+}
+.polish-intro small,
+.polish-destination {
+  font-size: 12px;
+  color: #73736b;
+}
+.polish-destination {
+  margin-top: 14px;
+  overflow-wrap: anywhere;
+}
+.polish .dialog-foot {
+  margin-top: 20px;
+  gap: 8px;
+}
+.polish-settings {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  color: #5e5d56;
+}
+.polish-settings:hover {
+  color: var(--accent);
+}
+.polish-lines {
+  max-height: 44dvh;
+  overflow: auto;
+  overscroll-behavior: contain;
+  margin-top: 12px;
+  border-block: 1px solid var(--border);
+}
+.polish-lines label {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  cursor: pointer;
+  padding: 13px 4px;
+}
+.polish-lines label:hover {
+  background: #efede455;
+}
+.polish-lines label + label {
+  border-top: 1px solid var(--border);
+}
+.polish-lines input {
+  width: 16px;
+  height: 16px;
+  margin: 3px 0 0;
+  accent-color: var(--accent);
+  flex: none;
+  cursor: pointer;
+}
+.polish-num {
+  font:
+    600 12px/22px ui-monospace,
+    monospace;
+  color: #888781;
+}
+.polish-copy {
+  display: grid;
+  flex: 1;
+  gap: 3px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.polish-copy small {
+  font-size: 12px;
+  color: #6a6a63;
+}
+.polish-copy strong {
+  color: var(--accent);
+  font-weight: 600;
+}
+.polish-review .polish-copy span {
+  color: #686961;
+  text-decoration: line-through;
+  text-decoration-color: #9e9d96a0;
+}
+.polish-review label:not(:has(input:checked)) .polish-copy span {
+  text-decoration: none;
+  color: var(--ink);
+}
+.polish-review label:not(:has(input:checked)) .polish-copy strong {
+  font-weight: 400;
+  color: #74746e;
+}
+@media (max-width: 460px) {
+  .polish .dialog-foot .btn {
+    font-size: 13px;
+    padding: 0 11px;
+  }
+  .polish-settings {
+    font-size: 12px;
+    gap: 4px;
   }
 }

@@ -3,19 +3,19 @@
 <p align="center">把英文和日文漫画收进本机书架，用自己选择的模型翻译、对照和校订。</p>
 <p align="center"><a href="README.en.md">English</a> · <a href="https://github.com/qianhaoq/MangaBabel/releases/latest">桌面客户端下载</a> · <a href="plugin/README.md">DSH 插件</a> · <a href="docs/development.md">开发与构建</a></p>
 
-![漫画塔原创示例《夜邮》，水墨山水中的信使与企鹅](docs/banner.webp)
+![漫画塔首页，原创《夜邮》的黑白分镜与封面](docs/banner.webp)
 
-## 下载 1.0.0
+## 下载 1.1.0
 
 | 系统 | 下载 |
 | --- | --- |
-| macOS，Apple 芯片 | [DMG](https://github.com/qianhaoq/MangaBabel/releases/download/v1.0.0/MangaBabel-1.0.0-mac-arm64.dmg) |
-| macOS，Intel | [DMG](https://github.com/qianhaoq/MangaBabel/releases/download/v1.0.0/MangaBabel-1.0.0-mac-x64.dmg) |
-| Windows x64 | [安装程序](https://github.com/qianhaoq/MangaBabel/releases/download/v1.0.0/MangaBabel-1.0.0-win-x64-setup.exe) · [免安装 ZIP](https://github.com/qianhaoq/MangaBabel/releases/download/v1.0.0/MangaBabel-1.0.0-win-x64.zip) |
-| Linux x64，glibc | [tar.gz](https://github.com/qianhaoq/MangaBabel/releases/download/v1.0.0/MangaBabel-1.0.0-linux-x64.tar.gz) |
+| macOS，Apple 芯片 | [DMG](https://github.com/qianhaoq/MangaBabel/releases/download/v1.1.0/MangaBabel-1.1.0-mac-arm64.dmg) |
+| macOS，Intel | [DMG](https://github.com/qianhaoq/MangaBabel/releases/download/v1.1.0/MangaBabel-1.1.0-mac-x64.dmg) |
+| Windows x64 | [安装程序](https://github.com/qianhaoq/MangaBabel/releases/download/v1.1.0/MangaBabel-1.1.0-win-x64-setup.exe) · [免安装 ZIP](https://github.com/qianhaoq/MangaBabel/releases/download/v1.1.0/MangaBabel-1.1.0-win-x64.zip) |
+| Linux x64，glibc | [tar.gz](https://github.com/qianhaoq/MangaBabel/releases/download/v1.1.0/MangaBabel-1.1.0-linux-x64.tar.gz) |
 | DeepSeek Harness | [插件](https://github.com/qianhaoq/MangaBabel/releases/download/v1.0.0/dsh-mangababel-1.0.0.tgz) · [配置说明](plugin/README.md) |
 
-下载后可对照 [SHA-256 清单](https://github.com/qianhaoq/MangaBabel/releases/download/v1.0.0/SHA256SUMS.txt) 校验文件。macOS 包使用本地签名，未经过 Apple 开发者签名和公证，Windows 包未签名。系统可能提示无法验证发布者。请仅在信任来源时运行，也可[从源码构建](docs/development.md)。本版在 Apple 芯片 Mac 上实机验证，Intel 版通过 Rosetta 测试。Windows 和 Linux 完成交叉构建和包检查，尚未在对应系统上实机运行。
+下载后可对照 [SHA-256 清单](https://github.com/qianhaoq/MangaBabel/releases/download/v1.1.0/SHA256SUMS.txt) 校验文件。macOS 包使用本地签名，未经过 Apple 开发者签名和公证，Windows 包未签名。系统可能提示无法验证发布者。请仅在信任来源时运行，也可[从源码构建](docs/development.md)。本版在 Apple 芯片 Mac 上实机验证，Intel 版通过 Rosetta 测试。Windows 和 Linux 完成交叉构建和包检查，尚未在对应系统上实机运行。
 
 ## 第一次打开
 
@@ -23,10 +23,15 @@
 2. 在 **添加漫画** 中粘贴 [MANGA Plus 章节](https://mangaplus.shueisha.co.jp/viewer/1031311)、作品链接、少年 Jump+ 章节或作品 RSS。也可拖入 PNG、JPEG、WebP、CBZ 或 ZIP。其他站点可先存书签，再补充自己的图片。
 3. 点左下角 **配置翻译模型**，选择服务商，填入自己的 API Key，读取模型列表或直接输入模型 ID。选择目标语言，保存偏好。测试连接会发送一句示例文本，可能计费。
 4. 先试一页，核对人名后加入 **术语库**。可以只框选一句，也可以翻译整话。整话会跳过已有译文的页面，任务可停止和续译。
+5. 已有译稿可点 **对照 → 润色本页**。展开对白列表选择要处理的句子，点 **生成建议**。核对原文和前后两版译文，勾选想保留的建议，点 **采用**，最后 **保存校对**。生成建议只向当前文字模型发送作品名、所选原文与译文、匹配的术语。云端服务可能计费。
 
 ![逐句核对英文原稿和中文译文](docs/compare.webp)
 
 **书架与封面**　14 部预置作品使用集英社公开的日版第 1 卷封面，标识整个系列。联网时从出版社加载并缓存在本机。新链接按原站可用资料显示，本地导入默认使用首页。缺图时显示书名，可在「编辑收藏」中选择自己的图片。仓库和安装包不附带出版社封面或漫画正文。
+
+**首页分镜**　「上次读到」搭配当前书的真实封面和本机已有的阅读页。还没读过或当前页没有缓存时，改用封面特写。没有图片时只显示书名和缺图提示。
+
+**气泡嵌字**　旧译稿也会使用新排版。中文对白自动断行，窄长气泡可竖排，呐喊加重，深色底反白。原图保持不变。在「对照」中可手动换行，用「横 / 竖」切换字向，点色块依次切换黑底、白底和自动修底。原文与画面相叠时，自动修底可能留下痕迹，可重新框定文字。
 
 **记忆与校对**　界面为简体中文，可选 [52 种目标语言及地区变体](server/languages.mjs)，包括简体中文、繁體中文、粵語、英语、日语和法语。客户端记住服务商、模型、目标语言、翻译风格、阅读模式与进度。每种译文和术语分别保存，切换语言可随时切回。已有任务沿用提交时的配置。
 
@@ -77,4 +82,4 @@ dsh web
 
 使用 Node.js 24.13+ 的 24 系列或 26 及以上版本。运行 `npm ci` 和 `npm run desktop` 即可启动。完整命令、验证范围及跨平台打包见[开发指南](docs/development.md)。
 
-应用和 DSH 插件采用 [MIT 许可](LICENSE)。[企鹅、水墨插画与《夜邮》](docs/artwork.md) 为项目创作。[马善政毛笔书法字体](assets/fonts/OFL.txt) 遵循 SIL OFL 1.1。其他依赖见[第三方许可](THIRD_PARTY_NOTICES.txt)。漫画与商标归各权利人所有，本项目独立开发，与出版方和模型服务商无隶属关系。
+应用和 DSH 插件采用 [MIT 许可](LICENSE)。[企鹅与《夜邮》](docs/artwork.md) 为项目创作。[霞鹜文楷](assets/fonts/OFL-WenKai.txt) 和 [马善政毛笔书法字体](assets/fonts/OFL.txt) 遵循 SIL OFL 1.1。其他依赖见[第三方许可](THIRD_PARTY_NOTICES.txt)。漫画与商标归各权利人所有，本项目独立开发，与出版方和模型服务商无隶属关系。

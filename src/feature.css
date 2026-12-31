@@ -1,0 +1,320 @@
+/* The current spread is composed from this book's own cover and cached page. */
+.featured.issue {
+  container: spread / inline-size;
+  border-radius: 10px;
+  height: clamp(268px, 21.5vw, 344px);
+  min-height: 255px;
+  background: #fcfaf4;
+  color: #1c1d1c;
+  isolation: isolate;
+  box-shadow: 0 2px 5px #24231f0b;
+}
+.issue .feature-content {
+  max-width: 45%;
+  padding-left: clamp(26px, 3.55cqw, 58px);
+}
+.issue:after {
+  box-shadow: inset 0 0 0 1px #1c1a1624;
+}
+.issue-art {
+  --press: #171817;
+  --stock: #fcfaf4;
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  overflow: hidden;
+  background: var(--paper), linear-gradient(115deg, #fffefa 3%, #f7f5ed 54%);
+}
+.issue-art:before {
+  content: '';
+  position: absolute;
+  inset: 0 50% 0 0;
+  background: radial-gradient(#24252146 0.8px, transparent 1px) 0 0/4px 4px;
+  mask-image: linear-gradient(119deg, transparent 57%, black 106%);
+}
+.issue-tone {
+  position: absolute;
+  inset: 0 0 0 65%;
+  background:
+    radial-gradient(#1c191938 0.8px, transparent 1.2px) 0 0/4px 4px,
+    linear-gradient(122deg, #ffffffc0, #ffffff25),
+    color-mix(in srgb, var(--book-ink, #554d44) 62%, #f0efeb);
+}
+.issue-frame {
+  --slant: 8.2cqw;
+  position: absolute;
+  inset: 0 15% 0 40.5%;
+  clip-path: polygon(var(--slant) 0, 100% 0, calc(100% - var(--slant)) 100%, 0% 100%);
+  isolation: isolate;
+  background: var(--press);
+}
+.issue-frame:before,
+.issue-frame:after {
+  content: '';
+  position: absolute;
+  inset: 0 3px;
+  clip-path: inherit;
+  background: var(--stock);
+}
+.issue-frame:before {
+  z-index: -1;
+}
+/* An empty panel can have printer's tones, but never an invented cover. */
+.issue-frame:empty:before {
+  background:
+    radial-gradient(ellipse at 68% 64%, #fffcf6 8%, #fcfaf5aa 44%, transparent),
+    repeating-conic-gradient(from 35deg at 68% 64%, #282724 0 0.38deg, transparent 0.46deg 3.8deg),
+    repeating-conic-gradient(at 68% 64%, #1c1d1c 0 0.85deg, #faf9f6 0.9deg 9.5deg);
+}
+.issue-frame:after {
+  z-index: 1;
+  inset: 0 9px;
+  background: radial-gradient(#19191935 0.7px, transparent 0.95px) 0 0/3px 3px;
+  mix-blend-mode: multiply;
+}
+.issue-crop {
+  clip-path: inherit;
+  position: absolute;
+  inset: 0 9px;
+}
+.issue-detail {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 51%;
+  filter: grayscale(1) contrast(1.06);
+}
+.issue-art.current-page .issue-detail {
+  object-position: 50% 12%;
+}
+.issue-art.sample .issue-detail {
+  object-position: 50% 43%;
+  transform: scale(1.37);
+  transform-origin: 92% 50%;
+}
+.issue-book {
+  position: absolute;
+  width: auto;
+  height: 83%;
+  aspect-ratio: clamp(0.48, var(--cover-ratio, 0.64), 0.84);
+  top: 8.5%;
+  right: 6.3%;
+  max-width: 24%;
+  transform: rotate(5deg);
+  border-radius: 1px 4px 4px 1px;
+  background: var(--stock);
+  box-shadow:
+    0 0 0 1px #201d1bf0,
+    -3px 1px 0 1px #eeeae1,
+    -5px 2px 0 1px #262622,
+    -7px 11px 15px #1813104f;
+}
+.issue-book img,
+.issue-book .fallback-cover {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  border-radius: inherit;
+  display: block;
+}
+.issue-book .fallback-cover {
+  display: flex;
+}
+.issue .feature-heading {
+  gap: 12px;
+  margin: 12px 0 10px;
+}
+.issue .feature-heading h2 {
+  color: #1a1c1a;
+  font:
+    900 clamp(36px, 4.35cqw, 58px)/1.2 'PingFang SC',
+    'Microsoft YaHei',
+    'Noto Sans CJK SC',
+    sans-serif;
+  letter-spacing: -0.04em;
+  -webkit-text-stroke: 0.016em;
+}
+.issue .feature-heading span {
+  font:
+    600 clamp(13px, 1.32cqw, 17px)/1.15 'Helvetica Neue',
+    Arial,
+    sans-serif;
+  color: #625f5c;
+  letter-spacing: -0.01em;
+}
+.issue .feature-details {
+  font-family: inherit;
+  font-size: clamp(14px, 1.42cqw, 17px);
+  letter-spacing: 0;
+  font-weight: 600;
+}
+.issue .feature-details span:first-child {
+  max-width: 100%;
+  flex-shrink: 1;
+}
+.issue .feature-meta {
+  color: #615f5b;
+}
+.issue .eyebrow {
+  letter-spacing: 0.09em;
+  font-weight: 700;
+  color: var(--accent);
+}
+.issue .hero-actions {
+  margin-top: clamp(20px, 2.1cqw, 28px);
+}
+.issue .hero-actions .btn {
+  height: 40px;
+  border-radius: 6px;
+}
+.issue .hero-actions .btn.dark {
+  background-color: #1c1e1c;
+}
+.issue .hero-actions .btn.dark:hover {
+  background-color: #393b38;
+}
+.issue .hero-actions .btn.glass {
+  background: #fffefa;
+  border-color: #25251c40;
+}
+.issue .hero-actions .btn.glass:hover {
+  background: #ebe9e2;
+}
+.issue .feature-arrows {
+  right: 12px;
+  bottom: 12px;
+  gap: 5px;
+}
+.issue .feature-arrows .icon-btn {
+  background-color: #1f201fda;
+  border-color: #ffffff90;
+}
+.issue .feature-arrows .icon-btn:hover {
+  background-color: #faf9f5;
+}
+@container spread (max-width:850px) {
+  .issue .feature-content {
+    max-width: 52%;
+    padding-left: 3.2cqw;
+  }
+  .issue .feature-heading {
+    margin: 10px 0;
+    gap: 8px;
+  }
+  .issue .hero-actions {
+    gap: 9px;
+  }
+  .issue .hero-actions .btn {
+    padding: 0 12px;
+    font-size: 13px;
+    height: 37px;
+  }
+  .issue .feature-meta {
+    gap: 7px;
+    font-size: 12px;
+  }
+  .issue-frame {
+    inset: 0 12% 0 48%;
+  }
+  .issue-book {
+    height: 73%;
+    top: 13.5%;
+    right: 5.3%;
+  }
+  .issue-tone {
+    left: 70%;
+  }
+  .issue-art.current-page .issue-detail {
+    transform: scale(1.38);
+    transform-origin: 55% 30%;
+  }
+}
+@container spread (max-width:660px) {
+  .issue .feature-content {
+    max-width: 60%;
+    padding-left: 4cqw;
+  }
+  .issue .feature-heading h2 {
+    font-size: 31px;
+  }
+  .issue .feature-meta {
+    font-size: 11px;
+    gap: 6px;
+    margin-top: 6px;
+  }
+  .issue .feature-meta .check,
+  .issue .feature-meta i:last-of-type {
+    display: none;
+  }
+  .issue-frame {
+    inset: 0 -5% 0 56%;
+    --slant: 10cqw;
+  }
+  .issue-book {
+    height: auto;
+    width: 24%;
+    top: 50%;
+    transform: translateY(-50%) rotate(4deg);
+    right: 5.3%;
+  }
+  .issue-art .issue-tone {
+    display: none;
+  }
+  .issue .hero-actions .btn {
+    padding: 0 9px;
+    font-size: 12px;
+    gap: 5px;
+  }
+  .issue .hero-actions .btn svg {
+    width: 15px;
+  }
+}
+@container spread (max-width:470px) {
+  .issue .feature-content {
+    max-width: 65%;
+    padding-left: 16px;
+  }
+  .issue-frame {
+    left: 60%;
+  }
+  .issue .feature-heading span {
+    display: none;
+  }
+  .issue .feature-heading h2 {
+    font-size: 29px;
+  }
+  .issue .hero-actions .btn.glass {
+    display: none;
+  }
+  .issue .feature-details {
+    font-size: 12.5px;
+  }
+  .issue .feature-meta {
+    font-size: 10.5px;
+    gap: 5px;
+  }
+  .issue-book {
+    width: 26%;
+    max-width: 26%;
+  }
+  .issue .hero-actions {
+    margin-top: 16px;
+  }
+  .issue .hero-actions .btn.dark {
+    height: 35px;
+  }
+}
+@media (max-width: 760px) {
+  .featured.issue {
+    height: 236px;
+    min-height: 212px;
+  }
+}
+@media (max-width: 535px) {
+  .featured.issue {
+    height: 215px;
+    min-height: 195px;
+  }
+}

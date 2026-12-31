@@ -49,6 +49,7 @@ import './reader.css'
 import { TargetPicker } from './Settings'
 import './preferences.css'
 import './ink.css'
+import './feature.css'
 
 type Route = { view: View; folder: string; id: string; mode?: Mode; page?: number; key: string }
 function routeFromUrl(): Route {

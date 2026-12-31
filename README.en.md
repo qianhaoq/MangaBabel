@@ -5,16 +5,16 @@
 
 ![Night Mail, the original demo story in MangaBabel](docs/banner.webp)
 
-## Get version 1.0.0
+## Get version 1.1.0
 
 | Platform | Download |
 | --- | --- |
-| macOS | [Apple silicon](https://github.com/qianhaoq/MangaBabel/releases/download/v1.0.0/MangaBabel-1.0.0-mac-arm64.dmg) · [Intel](https://github.com/qianhaoq/MangaBabel/releases/download/v1.0.0/MangaBabel-1.0.0-mac-x64.dmg) |
-| Windows x64 | [Installer](https://github.com/qianhaoq/MangaBabel/releases/download/v1.0.0/MangaBabel-1.0.0-win-x64-setup.exe) · [Portable ZIP](https://github.com/qianhaoq/MangaBabel/releases/download/v1.0.0/MangaBabel-1.0.0-win-x64.zip) |
-| Linux x64 with glibc | [tar.gz](https://github.com/qianhaoq/MangaBabel/releases/download/v1.0.0/MangaBabel-1.0.0-linux-x64.tar.gz) |
+| macOS | [Apple silicon](https://github.com/qianhaoq/MangaBabel/releases/download/v1.1.0/MangaBabel-1.1.0-mac-arm64.dmg) · [Intel](https://github.com/qianhaoq/MangaBabel/releases/download/v1.1.0/MangaBabel-1.1.0-mac-x64.dmg) |
+| Windows x64 | [Installer](https://github.com/qianhaoq/MangaBabel/releases/download/v1.1.0/MangaBabel-1.1.0-win-x64-setup.exe) · [Portable ZIP](https://github.com/qianhaoq/MangaBabel/releases/download/v1.1.0/MangaBabel-1.1.0-win-x64.zip) |
+| Linux x64 with glibc | [tar.gz](https://github.com/qianhaoq/MangaBabel/releases/download/v1.1.0/MangaBabel-1.1.0-linux-x64.tar.gz) |
 | DeepSeek Harness | [Plugin](https://github.com/qianhaoq/MangaBabel/releases/download/v1.0.0/dsh-mangababel-1.0.0.tgz) |
 
-Check downloads against [SHA256SUMS.txt](https://github.com/qianhaoq/MangaBabel/releases/download/v1.0.0/SHA256SUMS.txt). The macOS bundles are ad hoc signed without Apple notarization. The Windows binaries are unsigned. Your OS may warn that it cannot verify the publisher. Run software only from a source you trust. You can also [build from source](docs/development.md). The Apple silicon build ran natively and the Intel Mac build ran through Rosetta. Windows and Linux packages were cross-built and inspected. They have not been run on their respective systems.
+Check downloads against [SHA256SUMS.txt](https://github.com/qianhaoq/MangaBabel/releases/download/v1.1.0/SHA256SUMS.txt). The macOS bundles are ad hoc signed without Apple notarization. The Windows binaries are unsigned. Your OS may warn that it cannot verify the publisher. Run software only from a source you trust. You can also [build from source](docs/development.md). The Apple silicon build ran natively and the Intel Mac build ran through Rosetta. Windows and Linux packages were cross-built and inspected. They have not been run on their respective systems.
 
 ## Try a page
 
@@ -24,10 +24,15 @@ The interface is currently in Simplified Chinese. The app offers [52 target lang
 2. Use **添加漫画** to add a [MANGA Plus chapter](https://mangaplus.shueisha.co.jp/viewer/1031311), a title URL, a Shonen Jump+ episode or a series RSS feed. You can also import PNG, JPEG, WebP, CBZ or ZIP files. For other sites, bookmark a URL and attach your own pages.
 3. Choose **配置翻译模型** at the bottom left. Pick a cloud provider, enter your API key and load the model list or type a model ID. Choose a target language and click **保存偏好** to save. The connection test sends a short example and may incur charges.
 4. Translate one page or draw a box around a speech bubble. Review the result, move the overlay and save recurring names to **术语库**. Chapter jobs skip completed pages and can be resumed.
+5. Open **对照 → 润色本页** to revise dialogue in context. Expand the list to select lines and click **生成建议**. Compare both drafts with the source, select the suggestions you want, click **采用**, then **保存校对**. This sends the title, selected source and draft lines, and matching glossary entries to the configured text model. Cloud providers may charge for the request.
 
 ![A side by side translation of Night Mail](docs/compare.webp)
 
 **Library** — The 14 starter entries use the publisher’s Japanese volume 1 covers to identify the series. They load from Shueisha and are cached on the device. Other links use available art from the source, and imports use the first page. If art is missing, the title appears. Use **编辑收藏** to supply your own cover. No third-party manga pages or covers ship in the repository or installers.
+
+**Home** — The featured panel pairs a book’s cover with a crop of the current reading page from the local cache. It uses a detail of the cover when the book is unopened or the page is unavailable.
+
+**Lettering** — Existing translations use the same layout engine as new pages. It balances lines, chooses vertical type for narrow Chinese or Japanese balloons, and restores paper or screentone behind the text without changing the image. In **对照**, insert a manual line break or switch direction with **横 / 竖**. The swatch cycles through solid dark, solid light and automatic restoration. If overlapping art leaves traces of the original text, adjust the box or choose a solid fill.
 
 **Local preferences** — The app remembers the model, language, tone, reading mode and position. Glossaries and drafts are stored separately for each target. Jobs retain the model and language chosen at submission.
 
@@ -79,4 +84,4 @@ Use **使用帮助 → 完整备份** for a SQLite snapshot with pages, drafts, 
 
 Use Node.js 24.13+ on the 24.x line or Node 26+. Run `npm ci` and `npm run desktop`. See the [build and test guide](docs/development.md).
 
-The app and plugin are [MIT licensed](LICENSE). See [original art](docs/artwork.md), [font license](assets/fonts/OFL.txt) and [third-party notices](THIRD_PARTY_NOTICES.txt). Manga and trademarks belong to their respective rights holders. This is an independent project unaffiliated with the publishers or model providers.
+The app and plugin are [MIT licensed](LICENSE). See [original art](docs/artwork.md), [LXGW WenKai](assets/fonts/OFL-WenKai.txt), [Ma Shan Zheng](assets/fonts/OFL.txt) and [third-party notices](THIRD_PARTY_NOTICES.txt). Manga and trademarks belong to their respective rights holders. This is an independent project unaffiliated with the publishers or model providers.

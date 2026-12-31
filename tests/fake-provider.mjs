@@ -1,6 +1,6 @@
 import http from 'node:http'
 import { once } from 'node:events'
-export async function mockProvider() {
+export async function mockProvider({ polish } = {}) {
   const calls = []
   let slow
   const server = http.createServer(async (req, res) => {
@@ -29,7 +29,12 @@ export async function mockProvider() {
         ar: 'صباح الخير',
         'zh-Hant': '早安！',
       }[target] || '早上好！'
-    const content = JSON.stringify({ blocks: [{ text: 'GOOD MORNING!', zh, box: [40, 40, 300, 300] }] })
+    const samples = prompt?.split('\n待校对数据\n')[1]
+    const blocks =
+      polish && samples
+        ? polish(JSON.parse(samples))
+        : [{ text: 'GOOD MORNING!', zh, box: [40, 40, 300, 300] }]
+    const content = JSON.stringify({ blocks })
     res.end(JSON.stringify({ choices: [{ message: { content }, finish_reason: 'stop' }] }))
   })
   server.listen(0, '127.0.0.1')

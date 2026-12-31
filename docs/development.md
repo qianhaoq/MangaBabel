@@ -20,10 +20,10 @@ For web UI development, run `npm run dev`. For the prebuilt UI, run `npm run bui
 | Command | Coverage and requirements |
 | --- | --- |
 | `npm run check` | TypeScript and formatting |
-| `npm test` | Local libraries, terms, cover changes, target isolation, queue, API formats with simulated responses, guest links, credentials and DSH permissions |
-| `npm run test:e2e` | Chrome desktop and touch layouts, CBZ import, editing, backup and print. Requires Chrome or `CHROME_PATH` |
+| `npm test` | Local libraries, terms, cover changes, target isolation, queue, dialogue polishing with response ID validation, line breaking, synthetic restoration fixtures, simulated API responses, guest links, credentials and DSH permissions |
+| `npm run test:e2e` | Chrome desktop and touch layouts, cover framing, zoom, selective polishing, CBZ import, editing, backup and print. Requires Chrome or `CHROME_PATH` |
 | `npm run test:desktop` | A visible desktop session using a fresh profile and a test model server, followed by a restart. Set `MANGABABEL_EXE` to run against a packaged executable |
-| `npm run test:local` | Live English and Japanese translation using an installed Ollama vision model named `qwen4` |
+| `npm run test:local` | Live dialogue polishing and English and Japanese translation using an installed Ollama vision model named `qwen4` |
 | `npm run test:dsh` | Packs and installs the plugin in a temporary DSH profile, starts DSH web, checks registration and translates a short line with local Qwen 4. Requires DSH 0.4 and the local model |
 
 The desktop test uses a session-only test credential by default. Set `MANGABABEL_TEST_VAULT=1` to test OS-backed storage with a temporary credential. The OS may present a native prompt. DSH tests accept `DSH_BIN` for a CLI executable and `DSH_PACKAGE` for a specific bundle path or release URL. No paid model key is needed for this suite.

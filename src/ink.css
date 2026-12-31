@@ -1,5 +1,4 @@
-/* The brush face is confined to short titles. Dialogue stays in the reader's
-   system font, including the glyphs for every supported target language. */
+/* Brush lettering stays in the brand. Reader typography lives in reader.css. */
 @font-face {
   font-family: 'Ma Shan Zheng';
   src: url('/fonts/MaShanZheng.woff2') format('woff2');
@@ -182,20 +181,11 @@ h1,
 .btn.glass:hover {
   background: #fffaf0cb;
 }
-.featured,
 .empty-hero {
   border-radius: 10px;
   background-color: #f7ead6;
   box-shadow: 0 3px 7px #573b200a;
 }
-.featured:after {
-  box-shadow: inset 0 0 0 1px #69523422;
-}
-.featured.night-mail .feature-art {
-  object-position: center 43%;
-  width: 100%;
-}
-.feature-heading h2,
 .empty-hero h2 {
   font-family: var(--brush);
   font-weight: 400;
@@ -204,61 +194,8 @@ h1,
   line-height: 1.07;
   letter-spacing: 0.02em;
 }
-.feature-heading span {
-  font-family: Georgia, serif;
-  font-size: clamp(16px, 1.3vw, 22px);
-  font-style: italic;
-  color: #625745;
-}
-.feature-heading {
-  margin: 12px 0 9px;
-  align-items: baseline;
-}
-.feature-details {
-  font-family: var(--song);
-  color: #39362d;
-  font-weight: 650;
-  letter-spacing: 0.03em;
-}
-.eyebrow {
-  color: #96362c;
-  letter-spacing: 0.14em;
-}
-.feature-content {
-  max-width: 49%;
-}
-.feature-meta {
-  color: #625c50;
-}
-.featured.neutral,
 .empty-hero {
   background-image: var(--paper), linear-gradient(107deg, #f5eddf, #f6ecdb 42%, #e6dfd1);
-}
-.alt-art {
-  background: none;
-}
-.art-ink {
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  background:
-    linear-gradient(90deg, #f6f0e5 0%, #f6f0e5ec 26%, #f7f1e281 45%, transparent 73%),
-    url('/art/river.webp') center/cover;
-  box-shadow: none;
-  filter: none;
-  transform: none;
-  border-radius: 0;
-}
-.hero-cover {
-  height: 89%;
-  top: 6%;
-  right: 16%;
-  box-shadow:
-    0 8px 18px #28251542,
-    -4px 1px 0 #f6eed6,
-    -6px 2px 1px #363a31;
-  transform: rotate(5deg);
-  border-radius: 1px 4px 4px 1px;
 }
 .shelf-tabs button {
   border-radius: 5px;
@@ -278,8 +215,7 @@ h1,
 .book-tile .cover:has(img[src^='/api/publisher-cover/']) {
   aspect-ratio: 500/789;
 }
-.cover img[src^='/api/publisher-cover/'],
-.hero-cover img[src^='/api/publisher-cover/'] {
+.cover img[src^='/api/publisher-cover/'] {
   object-fit: contain;
   background: #ece9e0;
 }
@@ -289,9 +225,6 @@ h1,
 }
 .fallback-cover strong {
   font: 600 clamp(14px, 1.25vw, 18px)/1.5 var(--song);
-}
-.hero-cover:has(img[src^='/api/publisher-cover/']) {
-  aspect-ratio: 500/789;
 }
 .lang-chip {
   background: #292e2ac9;
@@ -373,18 +306,6 @@ dialog.dialog {
   .brand b {
     font-size: 24px;
   }
-  .feature-content {
-    max-width: 53%;
-  }
-  .feature-heading h2 {
-    font-size: 42px;
-  }
-  .feature-heading {
-    gap: 9px;
-  }
-  .feature-heading span {
-    font-size: 16px;
-  }
 }
 @media (max-width: 900px) {
   .title-seal {
@@ -395,18 +316,6 @@ dialog.dialog {
   }
 }
 @media (max-width: 760px) {
-  .feature-heading h2 {
-    font-size: 36px;
-  }
-  .feature-heading span {
-    font-size: 14px;
-  }
-  .feature-content {
-    max-width: 61%;
-  }
-  .featured.night-mail .feature-art {
-    object-position: 56% 48%;
-  }
   .topbar h1 {
     display: block;
   }
@@ -414,47 +323,10 @@ dialog.dialog {
     font-size: 15px;
   }
 }
-@media (max-width: 535px) {
-  .feature-content {
-    max-width: 68%;
-  }
-  .feature-heading h2 {
-    font-size: 35px;
-  }
-  .feature-heading {
-    margin: 9px 0 6px;
-  }
-  .feature-details {
-    font-size: 14px;
-  }
-  .featured.night-mail .feature-art {
-    object-position: 57% 50%;
-  }
-  .hero-cover {
-    right: 8%;
-  }
-}
 @media print {
   .reader,
   .app-shell {
     background: none;
-  }
-}
-
-@media (min-width: 1100px) {
-  .featured {
-    height: clamp(275px, 23.3vw, 396px);
-  }
-  .featured.night-mail .feature-art {
-    object-position: 50% 20%;
-  }
-  .featured.night-mail {
-    height: auto;
-    min-height: 278px;
-    aspect-ratio: 3.12;
-  }
-  .feature-content {
-    max-width: 46%;
   }
 }
 @media (max-height: 950px) {

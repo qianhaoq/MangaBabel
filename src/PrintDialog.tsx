@@ -20,7 +20,7 @@ function PrintPage({ id, page }: { id: string; page: Sheet }) {
           src={'/api/books/' + id + '/images/' + page.idx + '?v=' + page.version}
         />
         {page.blocks.map((b) => (
-          <InkText target={page.target} key={b.id} line={b} width={width} height={height} />
+          <InkText target={page.target} key={b.id} line={b} width={width} height={height} aspect={aspect} />
         ))}
       </div>
     </section>
@@ -58,6 +58,7 @@ export function PrintDialog({ book: b, actions: a }: { book: Book; actions: Acti
     }
     const prepare = async () => {
       try {
+        await document.fonts.load('500 20px "Manga Dialogue"').catch(() => {})
         await document.fonts.ready
         await Promise.all(
           images.map(async (image) => {
@@ -65,6 +66,7 @@ export function PrintDialog({ book: b, actions: a }: { book: Book; actions: Acti
             if (!cancelled) setCount((n) => n + 1)
           })
         )
+        await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
         if (cancelled) return
         window.addEventListener('afterprint', cleanup, { once: true })
         window.print()

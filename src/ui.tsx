@@ -52,7 +52,15 @@ export function Source({ platform }: { platform: Platform }) {
     </span>
   )
 }
-export function Cover({ book, lazy = false }: { book: Book; lazy?: boolean }) {
+export function Cover({
+  book,
+  lazy = false,
+  onReady,
+}: {
+  book: Book
+  lazy?: boolean
+  onReady?: (image: HTMLImageElement) => void
+}) {
   const [bad, setBad] = useState(false)
   const [retry, setRetry] = useState(0)
   const publisher = book.cover?.startsWith('/covers/')
@@ -80,6 +88,7 @@ export function Cover({ book, lazy = false }: { book: Book; lazy?: boolean }) {
       src={source}
       alt={book.title + '封面'}
       title={label}
+      onLoad={onReady ? (e) => onReady(e.currentTarget) : undefined}
       onError={() => setBad(true)}
     />
   ) : (

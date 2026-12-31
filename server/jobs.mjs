@@ -183,10 +183,33 @@ export async function translateText(input, signal, cfg = store.settings()) {
   const b = input.bookId
     ? store.book(input.bookId)
     : { lang: input.lang === 'ja' ? 'ja' : 'en', title: '', seriesKey: '' }
+  let terms = store.getTerms(b.seriesKey, cfg.target)
+  let revisions
+  if (input.revisions !== undefined) {
+    const expect = input.expected
+    check(
+      expect && ['target', 'provider', 'endpoint', 'model', 'tone'].every((k) => expect[k] === cfg[k]),
+      '翻译设置已经更改，请重新打开润色窗口。',
+      409
+    )
+    check(
+      Array.isArray(input.content) &&
+        input.content.length === content.length &&
+        input.content.every((t) => typeof t === 'string' && t.length <= 1600) &&
+        Array.isArray(input.revisions) &&
+        input.revisions.length === content.length &&
+        input.revisions.every((t) => typeof t === 'string' && t.trim() && t.length <= 1600) &&
+        input.revisions.join('').length <= 5500,
+      '原文和译文要逐条对应。单条最多 1600 字，原文和译文分别不超过 5500 字。'
+    )
+    revisions = input.revisions.map((t) => plain(t, 1600))
+    terms = terms.filter((t) => content.some((s) => s.toLowerCase().includes(t.source.toLowerCase())))
+  }
   const blocks = await runModel({
     book: b,
     content,
-    terms: store.getTerms(b.seriesKey, cfg.target),
+    revisions,
+    terms,
     settings: cfg,
     signal,
   })

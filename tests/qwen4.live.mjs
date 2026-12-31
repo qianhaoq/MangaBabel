@@ -44,6 +44,18 @@ try {
   const verified = await api('verify', 'POST', {})
   assert.match(verified.translation, /\p{Script=Han}/u)
   console.log('Qwen 4 文本', verified.translation)
+  const polished = await api('text', 'POST', {
+    expected: cfg,
+    lang: 'en',
+    content: ['Now what?', 'Good thing we have wings.'],
+    revisions: ['现在应该怎么去做呢？', '我们拥有翅膀，这是一件好事。'],
+  })
+  assert.equal(polished.blocks.length, 2)
+  assert.ok(polished.blocks.every((b) => /\p{Script=Han}/u.test(b.zh) && !b.box))
+  console.log(
+    'Qwen 4 多句润色',
+    polished.blocks.map((b) => b.zh)
+  )
   browser = await chromium.launch(
     process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : { channel: 'chrome' }
   )

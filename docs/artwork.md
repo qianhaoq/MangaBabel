@@ -1,4 +1,4 @@
-# 漫画塔的企鹅与山水
+# 漫画塔的企鹅、分镜与嵌字
 
 <p align="center"><img src="../assets/art/penguin.webp" width="175" alt="抱着一本书的灰蓝色小企鹅"></p>
 
@@ -8,14 +8,22 @@
 | --- | --- |
 | 透明底企鹅原图 | [resources/mangababel.png](../resources/mangababel.png) |
 | 桌面图标与侧栏 | [图标底图](../resources/icon-template.svg)、[桌面图标](../assets/icon.png)、[侧栏小图](../assets/art/penguin.webp) |
-| 《夜邮》横幅 | [assets/art/sky.webp](../assets/art/sky.webp) |
-| 最近阅读的水墨背景 | [assets/art/river.webp](../assets/art/river.webp) |
+| 《夜邮》首页分镜 | [横幅截图](banner.webp) |
+| 早期美术存档 | [飞行场景](art/sky.webp)、[山水](art/river.webp) |
 | 宣纸纹理 | [assets/art/paper.svg](../assets/art/paper.svg) |
 | 《夜邮》英文原页 | [assets/demo/night-mail.jpg](../assets/demo/night-mail.jpg) |
 
-![山水与塔](../assets/art/river.webp)
+![夜邮的首页分镜](banner.webp)
+
+首页横幅用斜线划分书名、黑白分镜和完整封面。分镜取自读者正在看的本机缓存页，未开始阅读时取自封面。右侧的网点颜色在本机从封面取样。两张早期插画保留在文档里，已移出客户端。
 
 企鹅、山水和《夜邮》是使用 OpenAI 图像生成工具为漫画塔创作的插画，随项目以 MIT 许可提供。`npm run icons` 从透明原图生成图标资源，生成 macOS 的 ICNS 需要在 Mac 上运行。书法字体 [Ma Shan Zheng](https://github.com/google/fonts/tree/main/ofl/mashanzheng) 随附 [SIL OFL 1.1 许可](../assets/fonts/OFL.txt)。
+
+## 对白字形与排版
+
+中文对白使用 [霞鹜文楷 Medium 1.530](https://github.com/lxgw/LxgwWenKai/releases/tag/v1.530)。用 FontTools 将官方字体转换为 WOFF2，作为应用内网页字体加载，附带 [SIL OFL 1.1 与字体名称许可](../assets/fonts/OFL-WenKai.txt)。
+
+[排版器](../src/lettering.ts)按文字框的长宽、词组和标点选择字号、行数和字向。手动换行优先。[修底](../src/retouch.ts)仅在阅读和打印时绘制临时像素层，原图与保存的坐标不变。自动处理不适合所有复杂背景，对照栏可重新框定或选用纯色底。
 
 ## 封面来源
 

@@ -688,16 +688,6 @@ h3 {
   height: clamp(260px, 20.8vw, 334px);
   background: #faeddd;
 }
-.feature-art {
-  position: absolute;
-  z-index: -2;
-  inset: 0;
-  height: 100%;
-  width: 100%;
-  object-fit: cover;
-  object-position: 50% 47%;
-  pointer-events: none;
-}
 .featured:after {
   content: '';
   position: absolute;
@@ -816,62 +806,6 @@ h3 {
 .feature-arrows .icon-btn:hover {
   background: #ffffffeb;
   color: #1d1d1d;
-}
-.neutral {
-  background: linear-gradient(107deg, #faf1e6, #f9ecdd 45%, #f9debd);
-}
-.alt-art {
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  overflow: hidden;
-  background: radial-gradient(ellipse at 65% center, #fad5b1, transparent 42%);
-}
-.art-ink {
-  position: absolute;
-  top: -60%;
-  right: -11%;
-  width: 50%;
-  height: 250%;
-  transform: rotate(-25deg);
-  background:
-    radial-gradient(#33180bb5 0.9px, transparent 1.1px) 0 0/5px 5px,
-    #ef5329;
-  filter: contrast(1.04);
-  border-radius: 50%;
-  box-shadow:
-    -5px 0 0 #fbf4e4,
-    -10px 0 0 #ef5329;
-}
-.hero-cover {
-  position: absolute;
-  height: 123%;
-  aspect-ratio: 0.66;
-  right: 14%;
-  top: -10%;
-  transform: rotate(11deg);
-  border-radius: 3px 8px 8px 3px;
-  overflow: hidden;
-  box-shadow:
-    0 10px 25px #3e170742,
-    0 0 0 4px #fffbed,
-    -9px 1px 0 #1f1b17;
-}
-.hero-cover img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-.neutral .feature-heading {
-  flex-wrap: wrap;
-  gap: 3px 14px;
-}
-.neutral .feature-heading h2 {
-  font-size: clamp(31px, 2.65vw, 46px);
-}
-.neutral .feature-heading span {
-  max-width: 100%;
-  font-size: 15px;
 }
 .empty-hero {
   padding: 36px 48px;
@@ -2065,17 +1999,7 @@ progress::-webkit-progress-bar {
   .books.grid {
     gap: 33px 28px;
   }
-  .feature-content {
-    padding-left: 54px;
-  }
-  .feature-heading {
-    margin: 20px 0 11px;
-  }
-  .feature-details {
-    font-size: 16px;
-  }
-  .tile-caption,
-  .feature-meta {
+  .tile-caption {
     font-size: 13.5px;
   }
   .tile-name {
@@ -2086,25 +2010,6 @@ progress::-webkit-progress-bar {
   }
 }
 @media (max-width: 1370px) {
-  .featured.night-mail:before {
-    position: absolute;
-    content: '';
-    inset: 0;
-    background: linear-gradient(90deg, #fbeedfe6 0%, #fbeedfd4 27%, transparent 37%);
-    z-index: -1;
-  }
-  .hero-actions .btn {
-    padding: 0 15px;
-  }
-  .feature-meta {
-    gap: 8px;
-  }
-  .feature-content {
-    padding-left: 33px;
-  }
-  .feature-heading {
-    gap: 10px;
-  }
   .books.grid {
     column-gap: 18px;
   }
@@ -2125,26 +2030,9 @@ progress::-webkit-progress-bar {
     grid-template-columns: repeat(5, minmax(0, 1fr));
     column-gap: 19px;
   }
-  .feature-content {
-    padding-left: 30px;
-  }
-  .feature-heading h2 {
-    font-size: 37px;
-  }
-  .hero-actions .btn {
-    height: 39px;
-    font-size: 13px;
-  }
-  .featured,
   .empty-hero {
     height: 255px;
     min-height: 245px;
-  }
-  .feature-details {
-    font-size: 14px;
-  }
-  .featured.night-mail:before {
-    background: linear-gradient(90deg, #fbeedf66, #fbeedfc4 29%, transparent 40%);
   }
   .tile-name {
     font-size: 15px;
@@ -2174,38 +2062,9 @@ progress::-webkit-progress-bar {
   .engine-btn {
     gap: 8px;
   }
-  .featured,
   .empty-hero {
     min-height: 234px;
     height: 236px;
-  }
-  .feature-art {
-    width: 93%;
-    max-width: none;
-    left: auto;
-    right: 0;
-  }
-  .featured.night-mail:before {
-    background: linear-gradient(90deg, #fbeedf 9%, #fbeedfcb 32%, transparent 43%);
-  }
-  .feature-content {
-    padding-left: 24px;
-  }
-  .feature-heading {
-    margin: 13px 0 8px;
-  }
-  .feature-heading h2 {
-    font-size: 34px;
-  }
-  .hero-actions {
-    gap: 9px;
-  }
-  .feature-meta {
-    font-size: 12px;
-    gap: 7px;
-  }
-  .hero-actions .btn {
-    padding: 0 12px;
   }
   .shelf-bar {
     gap: 15px;
@@ -2254,20 +2113,6 @@ progress::-webkit-progress-bar {
   }
   .shelf-bar h2 {
     font-size: 20px;
-  }
-  .feature-heading span {
-    font-size: 13px;
-  }
-  .feature-meta {
-    font-size: 11.5px;
-  }
-  .featured.night-mail:before {
-    background: linear-gradient(90deg, #fbeedf 14%, #fbeedfd4 33%, transparent 48%);
-  }
-  .hero-cover {
-    right: 11%;
-    height: 108%;
-    top: 1%;
   }
   .list-details {
     display: none;
@@ -2400,18 +2245,8 @@ progress::-webkit-progress-bar {
   h1 {
     font-size: 25px;
   }
-  .featured,
   .empty-hero {
     height: 242px;
-  }
-  .feature-art {
-    width: 96%;
-  }
-  .feature-heading h2 {
-    font-size: 34px;
-  }
-  .feature-meta {
-    font-size: 12px;
   }
   .header-actions .search {
     width: 235px;
@@ -2448,23 +2283,6 @@ progress::-webkit-progress-bar {
     --pad: 21px;
     --top: 75px;
   }
-  .feature-art {
-    width: 88%;
-    object-position: 55% center;
-  }
-  .featured.night-mail:before {
-    background: linear-gradient(90deg, #fbeedf 19%, #fbeedfed 32%, #fbeedf80 40%, transparent 56%);
-  }
-  .feature-meta .check,
-  .feature-meta i:last-of-type {
-    display: none;
-  }
-  .feature-heading {
-    display: block;
-  }
-  .feature-heading span {
-    display: none;
-  }
   .shelf-bar .shuffle {
     display: none;
   }
@@ -2478,14 +2296,6 @@ progress::-webkit-progress-bar {
     font-size: 12px;
     white-space: nowrap;
     padding: 0 10px;
-  }
-  .hero-actions .btn {
-    font-size: 12.5px;
-    gap: 6px;
-    height: 38px;
-  }
-  .feature-content {
-    padding-left: 22px;
   }
   .bar-actions .trigger span {
     display: none;
@@ -2580,79 +2390,10 @@ progress::-webkit-progress-bar {
   .header-actions .add-primary svg {
     width: 16px;
   }
-  .featured,
   .empty-hero {
     border-radius: 14px;
     height: 219px;
     min-height: 219px;
-  }
-  .feature-content {
-    max-width: 70%;
-    padding-left: 20px;
-  }
-  .feature-art {
-    width: 100%;
-    object-position: 56% center;
-  }
-  .featured.night-mail:before {
-    background: linear-gradient(90deg, #fbeedf 0%, #fbeedfef 29%, #fbeedfb5 45%, transparent 65%);
-  }
-  .feature-heading {
-    margin: 13px 0 7px;
-  }
-  .feature-heading h2,
-  .neutral .feature-heading h2 {
-    font-size: 33px;
-    letter-spacing: -1px;
-  }
-  .feature-details {
-    font-size: 13px;
-    gap: 5px;
-  }
-  .feature-meta {
-    font-size: 11px;
-    margin-top: 6px;
-  }
-  .hero-actions {
-    gap: 8px;
-    margin-top: 20px;
-  }
-  .hero-actions .btn {
-    height: 35px;
-    font-size: 12px;
-    border-radius: 7px;
-    gap: 6px;
-    padding: 0 11px;
-  }
-  .hero-actions .btn.glass {
-    background: #fff7f0cd;
-    backdrop-filter: blur(6px);
-  }
-  .hero-actions .btn svg {
-    width: 15px;
-  }
-  .feature-arrows {
-    bottom: 14px;
-    right: 14px;
-    gap: 6px;
-  }
-  .feature-arrows button {
-    width: 27px;
-    height: 27px;
-  }
-  .hero-cover {
-    height: 91%;
-    right: 3%;
-    top: 7%;
-  }
-  .neutral .feature-content {
-    max-width: 57%;
-  }
-  .neutral .feature-details {
-    max-width: 91%;
-  }
-  .neutral .feature-meta {
-    max-width: 90%;
   }
   .empty-hero {
     padding: 22px;
@@ -2879,70 +2620,9 @@ progress::-webkit-progress-bar {
   .books .tile-caption {
     font-size: 11.5px;
   }
-  .featured,
   .empty-hero {
     height: 211px;
     min-height: 211px;
-  }
-  .feature-art {
-    object-position: 53% center;
-  }
-  .featured.night-mail:before {
-    background: linear-gradient(
-      90deg,
-      #fbeedf 0%,
-      #fbeedff0 0%,
-      #fbeedf 7%,
-      #fbeedff2 27%,
-      #fbeedfac 46%,
-      transparent 76%
-    );
-  }
-  .feature-meta {
-    gap: 6px;
-  }
-  .feature-meta span:first-child {
-    max-width: 103px;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-  .feature-heading h2,
-  .neutral .feature-heading h2 {
-    font-size: 29px;
-  }
-  .feature-details span:last-child {
-    max-width: 120px;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  .feature-details {
-    font-size: 12.5px;
-  }
-  .feature-content {
-    padding-left: 17px;
-  }
-  .hero-actions {
-    z-index: 2;
-    gap: 7px;
-  }
-  .hero-actions .btn {
-    height: 34px;
-    padding: 0 9px;
-  }
-  .feature-arrows {
-    bottom: 21px;
-    right: 10px;
-    gap: 5px;
-  }
-  .hero-cover {
-    height: 78%;
-    right: 2%;
-    top: 12%;
-  }
-  .neutral .feature-content {
-    max-width: 62%;
   }
   .shelf-bar:has(.collection-tabs) .layout-switch {
     display: none;
@@ -2966,20 +2646,6 @@ progress::-webkit-progress-bar {
 @media (max-width: 370px) {
   .app-shell {
     --pad: 13px;
-  }
-  .hero-actions .btn {
-    font-size: 11.5px;
-    padding: 0 8px;
-  }
-  .hero-actions .glass svg {
-    display: none;
-  }
-  .feature-content {
-    padding-left: 13px;
-  }
-  .feature-arrows {
-    right: 6px;
-    gap: 3px;
   }
   .tile-caption {
     gap: 4px;
