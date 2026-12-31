@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="104" height="38" viewBox="0 0 104 38" role="img" aria-label="下载桌面版">
+  <title>下载桌面版</title>
+  <rect x="3" y="3" width="101" height="35" rx="5" fill="#191818"/>
+  <rect x="1" y="1" width="100" height="34" rx="4" fill="#b3372c" stroke="#191818" stroke-width="2"/>
+  <g transform="translate(5 9) scale(.75)" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m-5-5 5 5 5-5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></g>
+  <text x="61" y="23" text-anchor="middle" fill="#fff" font-family="Arial, 'PingFang SC', 'Microsoft YaHei', sans-serif" font-weight="700" font-size="13.5">下载桌面版</text>
+</svg>

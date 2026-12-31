@@ -19,6 +19,12 @@
 
 企鹅、山水和《夜邮》是使用 OpenAI 图像生成工具为漫画塔创作的插画，随项目以 MIT 许可提供。`npm run icons` 从透明原图生成图标资源，生成 macOS 的 ICNS 需要在 Mac 上运行。书法字体 [Ma Shan Zheng](https://github.com/google/fonts/tree/main/ofl/mashanzheng) 随附 [SIL OFL 1.1 许可](../assets/fonts/OFL.txt)。
 
+## README 的分镜
+
+[中文刊头](readme/cover-zh.webp)和[英文刊头](readme/cover-en.webp)沿用读书企鹅与《夜邮》最后一格的飞行场景。[对白对照](readme/dialogue-zh.webp)取自同一页的第三句，左边是英文原稿，右边是客户端[中文阅读界面](reader.webp)里的实际嵌字。窄屏使用[上下排列的版本](readme/dialogue-zh-mobile.webp)。
+
+[润色示例](readme/suggestions.webp)来自单独的测试书架。先把前三句手动改成直译稿，再由本机 Qwen 4 提出修改建议。内置的四句中文译文见[示例数据](../server/store.mjs)。
+
 ## 对白字形与排版
 
 中文对白使用 [霞鹜文楷 Medium 1.530](https://github.com/lxgw/LxgwWenKai/releases/tag/v1.530)。用 FontTools 将官方字体转换为 WOFF2，作为应用内网页字体加载，附带 [SIL OFL 1.1 与字体名称许可](../assets/fonts/OFL-WenKai.txt)。
