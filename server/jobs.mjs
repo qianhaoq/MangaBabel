@@ -1,0 +1,194 @@
+import { randomUUID } from 'node:crypto'
+import { AppError, check, plain } from './common.mjs'
+import * as store from './store.mjs'
+import { readPublicPage } from './reader.mjs'
+import { ready } from './providers.mjs'
+import { runModel, normalizeBlocks } from './translate.mjs'
+
+const pendingPages = new Map()
+export async function ensurePage(id, n, target = store.activeTarget()) {
+  const b = store.book(id)
+  check(Number.isSafeInteger(n) && n >= 1 && n <= (b.total || 1), '页码超出范围')
+  const cached = store.pageInfo(id, n, target)
+  if (cached) return cached
+  check(b.kind === 'chapter', '请先导入漫画原图或粘贴截图。', 422)
+  const key = id + ':' + n
+  if (!pendingPages.has(key)) {
+    const task = (async () => {
+      try {
+        const { image, meta } = await readPublicPage(b.url, n)
+        store.updateMeta(id, {
+          ...meta,
+          total: b.total && meta.total ? Math.min(b.total, meta.total) : meta.total,
+        })
+        return await store.addImage(id, image, { idx: n, source: 'viewer' })
+      } catch (e) {
+        if (e.total) store.updateMeta(id, { total: e.total })
+        throw e
+      }
+    })().finally(() => pendingPages.delete(key))
+    pendingPages.set(key, task)
+  }
+  await pendingPages.get(key)
+  return store.pageInfo(id, n, target)
+}
+
+const queue = []
+let running
+const terminal = new Set(['completed', 'failed', 'cancelled'])
+// Never automatically restart a cloud request after an unexpected interruption.
+for (const j of store.getJobs())
+  if (!terminal.has(j.status))
+    store.saveJob({ ...j, status: 'cancelled', error: '服务已重启，已保留完成的页面。', endedAt: Date.now() })
+function setJob(j, patch) {
+  Object.assign(j, patch)
+  store.saveJob(j)
+  return j
+}
+export function enqueue(id, input, cfg = store.settings()) {
+  const b = store.book(id, cfg.target)
+  check(ready(cfg), '请先在翻译设置里填入云端 API 密钥。')
+  const mode = ['page', 'chapter', 'region'].includes(input.mode) ? input.mode : 'page'
+  const n = Number(input.page || 1)
+  check(Number.isInteger(n) && n >= 1 && n <= (b.total || 1), '无效页码')
+  const selection = mode === 'region' ? normalizeBlocks([{ box: input.box, text: 'selection' }])[0].box : null
+  if (mode === 'region') check(selection, '请框选对白区域')
+  const existing = [running, ...queue].find(
+    (r) =>
+      r &&
+      r.job.bookId === id &&
+      r.cfg.target === cfg.target &&
+      (r.job.mode === 'chapter' || mode === 'chapter' || r.job.page === n)
+  )
+  if (existing) throw new AppError('此页已在翻译队列中，请稍候。', 409)
+  const j = {
+    id: randomUUID(),
+    bookId: id,
+    title: b.title,
+    chapter: b.chapter,
+    mode,
+    page: n,
+    selection,
+    total: mode === 'chapter' ? b.total || 1 : 1,
+    done: 0,
+    current: n,
+    status: 'queued',
+    createdAt: Date.now(),
+    engine: cfg.model,
+    target: cfg.target,
+    provider: cfg.provider,
+    error: '',
+    message: '等待翻译',
+  }
+  const ctrl = new AbortController()
+  store.saveJob(j)
+  queue.push({ job: j, ctrl, cfg, skipTranslated: !!input.skipTranslated })
+  setImmediate(drain)
+  return j
+}
+export function cancel(id) {
+  if (running?.job.id === id) {
+    running.ctrl.abort()
+    setJob(running.job, { message: '正在停止…' })
+    return
+  }
+  const at = queue.findIndex((r) => r.job.id === id)
+  if (at >= 0) {
+    const [r] = queue.splice(at, 1)
+    setJob(r.job, { status: 'cancelled', message: '已停止', endedAt: Date.now() })
+  }
+}
+export function inUse(id) {
+  return [running, ...queue].some((j) => j && j.job.bookId === id)
+}
+async function drain() {
+  if (running || !queue.length) return
+  running = queue.shift()
+  const { job: j, cfg, ctrl } = running
+  const signal = ctrl.signal
+  try {
+    setJob(j, { status: 'running', message: '正在读取页面', startedAt: Date.now() })
+    const chapter = j.mode === 'chapter'
+    for (let i = 1; i <= j.total; i++) {
+      signal.throwIfAborted()
+      const n = chapter ? i : j.page
+      setJob(j, { current: n, message: '正在读取第 ' + n + ' 页' })
+      let p
+      try {
+        p = await ensurePage(j.bookId, n, cfg.target)
+      } catch (e) {
+        if (chapter && e.status === 416 && i > 1) {
+          setJob(j, { total: i - 1 })
+          break
+        }
+        throw e
+      }
+      signal.throwIfAborted()
+      const book = store.book(j.bookId)
+      if (chapter) j.total = book.total
+      if ((!chapter && !running.skipTranslated) || !p.translatedAt) {
+        setJob(j, { message: '正在识别并翻译第 ' + n + ' 页' })
+        const image = store.imageBytes(book.id, n)
+        const previous =
+          cfg.provider === 'local' && n > 1
+            ? store.pageInfo(book.id, n - 1, cfg.target)?.blocks.slice(-3)
+            : []
+        const blocks = await runModel({
+          book,
+          settings: cfg,
+          image,
+          terms: store.getTerms(book.seriesKey, cfg.target),
+          selection: j.selection,
+          signal,
+          previous,
+        })
+        signal.throwIfAborted()
+        if (j.mode === 'region') check(blocks.length > 0, '选区内没有识别到文字，请扩大范围重试。')
+        store.saveBlocks(
+          book.id,
+          n,
+          j.mode === 'region' ? [...p.blocks, ...blocks] : blocks,
+          cfg.model,
+          p.version,
+          cfg.target
+        )
+      }
+      setJob(j, { done: i })
+    }
+    setJob(j, { status: 'completed', message: '已完成', endedAt: Date.now() })
+  } catch (e) {
+    if (signal.aborted) setJob(j, { status: 'cancelled', message: '已停止', endedAt: Date.now() })
+    else {
+      if (!(e instanceof AppError)) console.error(e)
+      setJob(j, {
+        status: 'failed',
+        message: '未完成',
+        error: e instanceof AppError ? e.message : '翻译服务异常，请重试。',
+        endedAt: Date.now(),
+      })
+    }
+  } finally {
+    running = undefined
+    setImmediate(drain)
+  }
+}
+export async function translateText(input, signal, cfg = store.settings()) {
+  const content = (Array.isArray(input.content) ? input.content : [input.content])
+    .map((s) => plain(s, 1600))
+    .filter(Boolean)
+  check(
+    content.length && content.length <= 40 && content.join('').length <= 5500,
+    '每次请输入 1 到 40 段文字，合计不超过 5500 字。'
+  )
+  const b = input.bookId
+    ? store.book(input.bookId)
+    : { lang: input.lang === 'ja' ? 'ja' : 'en', title: '', seriesKey: '' }
+  const blocks = await runModel({
+    book: b,
+    content,
+    terms: store.getTerms(b.seriesKey, cfg.target),
+    settings: cfg,
+    signal,
+  })
+  return { blocks, target: cfg.target, model: cfg.model }
+}

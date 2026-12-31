@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" xmlns:xlink="http://www.w3.org/1999/xlink">
+  <defs>
+    <linearGradient id="paper" x1=".11" y1="0" x2=".6" y2="1">
+      <stop stop-color="#fff5df"/><stop offset="1" stop-color="#f4d7b7"/>
+    </linearGradient>
+    <clipPath id="tile"><rect x="2" y="2" width="1020" height="1020" rx="246"/></clipPath>
+  </defs>
+  <g clip-path="url(#tile)">
+    <rect width="1024" height="1024" fill="url(#paper)"/>
+    <image xlink:href="data:image/png;base64,MASCOT_SOURCE" x="24" y="19" width="976" height="976"/>
+  </g>
+</svg>

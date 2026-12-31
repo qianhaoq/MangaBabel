@@ -1,0 +1,57 @@
+# Development and release checks
+
+Use Node.js 24.13+ on the 24.x line or Node 26+. The desktop client uses Electron, React, TypeScript, SQLite and sharp. The repository includes the icon resources and the demo. All commands run from the repository root.
+
+## Start
+
+```sh
+git clone https://github.com/qianhaoq/MangaBabel.git
+cd MangaBabel
+npm ci
+npm run desktop
+```
+
+To run with a fresh isolated desktop profile in a POSIX shell, use `MANGABABEL_HOME="$(mktemp -d)" npm run desktop`. Close other instances before starting a new desktop instance. Set `MANGABABEL_EMPTY=1` on first launch to skip the demo. `MANGABABEL_OFFLINE=1` disables automatic publisher cover downloads. It does not block user-initiated network requests.
+
+For web UI development, run `npm run dev`. For the prebuilt UI, run `npm run build` and `npm start`. The development server binds to loopback on port 4317 and uses `data/` in the checkout. Override with `PORT` and `MANGABABEL_DATA`. Keep that server private. Web mode lacks desktop credential storage and uses Chrome to open supported official viewers. Set `CHROME_PATH` to a Chrome executable if necessary. The desktop app includes its own browser.
+
+## Tests
+
+| Command | Coverage and requirements |
+| --- | --- |
+| `npm run check` | TypeScript and formatting |
+| `npm test` | Local libraries, terms, cover changes, target isolation, queue, API formats with simulated responses, guest links, credentials and DSH permissions |
+| `npm run test:e2e` | Chrome desktop and touch layouts, CBZ import, editing, backup and print. Requires Chrome or `CHROME_PATH` |
+| `npm run test:desktop` | A visible desktop session using a fresh profile and a test model server, followed by a restart. Set `MANGABABEL_EXE` to run against a packaged executable |
+| `npm run test:local` | Live English and Japanese translation using an installed Ollama vision model named `qwen4` |
+| `npm run test:dsh` | Packs and installs the plugin in a temporary DSH profile, starts DSH web, checks registration and translates a short line with local Qwen 4. Requires DSH 0.4 and the local model |
+
+The desktop test uses a session-only test credential by default. Set `MANGABABEL_TEST_VAULT=1` to test OS-backed storage with a temporary credential. The OS may present a native prompt. DSH tests accept `DSH_BIN` for a CLI executable and `DSH_PACKAGE` for a specific bundle path or release URL. No paid model key is needed for this suite.
+
+## Structure
+
+- [desktop](../desktop) starts an isolated guest reader and a sandboxed client connected to a random loopback port. Credentials use a separate OS-backed vault. The guest session has no access to the library.
+- [server](../server) contains source adapters, the SQLite schema, the translation queue and the optional DSH bridge. Each draft is keyed by book, page and language. The `zh` property in a dialogue block contains the translation for the draft’s actual target language.
+- [src](../src) renders the library, reader, translation editor, glossary and preferences.
+- [plugin](../plugin) contains the DeepSeek Harness bundle. A transient file at `~/.mangababel/dsh.json` authenticates the local session. Never share this file. API keys belong in desktop settings.
+
+## Build
+
+```sh
+npm run build
+npm run plugin:pack
+npm run pack
+```
+
+For native builds use `npm run dist:mac`, `npm run dist:win` or `npm run dist:linux` on the target system. To reproduce the cross-builds from an Apple silicon Mac, build the UI first and run the following commands.
+
+```sh
+npm run build
+npm run cross -- darwin x64 dmg
+npm run cross -- win32 x64 nsis zip
+npm run cross -- linux x64 tar.gz
+```
+
+The cross-build helper installs the target platform’s native dependencies in an isolated directory before packaging. Native binaries and the plugin appear in `release/`. Platform tools and network access for Electron downloads may be required. Use `npm run notices` after updating production dependencies. Regenerate platform icons with `npm run icons` on macOS.
+
+Before a release, build from a clean checkout, inspect the packaged file lists and verify the native sharp module for each OS. Test the desktop binary with a temporary profile. Check all release hashes against the uploaded assets. Keep credentials, personal screenshots, publisher images, page data and database snapshots out of source control and release archives.

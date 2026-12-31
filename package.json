@@ -1,0 +1,64 @@
+{
+  "name": "mangababel",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": "^24.13.0 || >=26.0.0"
+  },
+  "scripts": {
+    "dev": "node server/index.mjs --dev",
+    "build": "tsc --noEmit && vite build",
+    "start": "node server/index.mjs",
+    "test": "node --test tests/*.test.mjs",
+    "test:e2e": "npm run build && node --test tests/*.e2e.mjs",
+    "test:local": "node tests/qwen4.live.mjs",
+    "format": "prettier --write src server tests desktop plugin/*.mjs scripts index.html vite.config.ts tsconfig.json",
+    "check": "tsc --noEmit && prettier --check src server tests desktop plugin/*.mjs scripts index.html vite.config.ts tsconfig.json",
+    "desktop": "npm run build && electron .",
+    "desktop:run": "electron .",
+    "pack": "npm run build && electron-builder --config desktop/builder.cjs --dir --publish never",
+    "dist:mac": "npm run build && electron-builder --config desktop/builder.cjs --mac --publish never",
+    "dist:win": "npm run build && electron-builder --config desktop/builder.cjs --win --publish never",
+    "dist:linux": "npm run build && electron-builder --config desktop/builder.cjs --linux --publish never",
+    "plugin:pack": "node scripts/package-plugin.mjs",
+    "test:desktop": "npm run build && node --test tests/*.desktop.mjs",
+    "icons": "node scripts/icons.mjs",
+    "test:dsh": "npm run plugin:pack && node tests/dsh.live.mjs",
+    "cross": "node scripts/cross-pack.mjs",
+    "notices": "node scripts/notices.mjs"
+  },
+  "dependencies": {
+    "saxes": "^6.0.0",
+    "sharp": "^0.35.6"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.66.1",
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.4.0",
+    "electron": "45.8.3",
+    "electron-builder": "26.18.0",
+    "fflate": "^0.8.4",
+    "lucide-react": "^1.98.0",
+    "playwright-core": "^1.66.1",
+    "prettier": "^3.10.3",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6"
+  },
+  "productName": "MangaBabel",
+  "main": "desktop/main.cjs",
+  "description": "漫画塔 · A desktop manga library and translation studio for your own models and API keys.",
+  "license": "MIT",
+  "author": "MangaBabel contributors",
+  "repository": "github:qianhaoq/MangaBabel",
+  "homepage": "https://github.com/qianhaoq/MangaBabel",
+  "overrides": {
+    "minimatch@>=9 <11.0.8": "11.0.31",
+    "semver@>=7.0.0 <7.8.6": "7.8.6",
+    "tar@<8.2.1": "8.2.3"
+  }
+}
