@@ -96,6 +96,17 @@ export function parseReply(raw) {
   if (data.blocks.length && !blocks.length) throw new AppError('模型没有返回有效对白，请重试。', 502)
   return blocks
 }
+
+// A stretched English vowel sometimes survives both translation passes
+// immediately after a Chinese exclamation. Keep that pause in Chinese type.
+function localizeShout(line) {
+  const zh = line.zh.replace(
+    /(\p{Script=Han})\s*([aeiouy])\2{3,}(?=[！？!?…])/gu,
+    (result, syllable, vowel) =>
+      line.text.toLowerCase().includes(vowel.repeat(4)) ? syllable + '——' : result
+  )
+  return zh === line.zh ? line : { ...line, zh }
+}
 function voiceNote({ tone, target }) {
   const style = {
     natural:
@@ -590,6 +601,7 @@ export async function runModel({
       if (!selection && book.lang === 'ja') blocks = await checkSmallPrint(image, blocks, cfg, signal)
       blocks = await reviewPage(blocks, cfg, terms, previous, signal, book)
     }
+    if (book.lang === 'en' && cfg.target.startsWith('zh')) blocks = blocks.map(localizeShout)
     if (!cjk(cfg.target)) for (const b of blocks) b.vertical = false
   }
   return blocks

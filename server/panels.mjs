@@ -11,6 +11,14 @@ function fraction(a, b) {
 function envelope(items) {
   return [0, 1, 2, 3].map((j) => (j < 2 ? Math.min : Math.max)(...items.map((b) => b[j])))
 }
+function pairedColumns(row, j, cap) {
+  if (j < 4 || row.length - j < 4) return false
+  const [, t, , b] = envelope(row.slice(0, j))
+  const [, y, , d] = envelope(row.slice(j))
+  return (
+    Math.min(b - t, d - y) > cap * 2.15 && Math.min(b, d) - Math.max(t, y) > 0.65 * Math.max(b - t, d - y)
+  )
+}
 function groups(glyphs, cap, ja) {
   // Two speech balloons may be joined by a neck, or a caption may have
   // two lobes. Split at gaps wider than normal line and word spacing.
@@ -23,12 +31,13 @@ function groups(glyphs, cap, ja) {
     let edge = row[0][axis + 2]
     for (let j = 1; j < row.length; j++) {
       const gap = (row[j][axis] - edge) / cap
+      edge = Math.max(edge, row[j][axis + 2])
       const paragraphs = tall && j >= 12 && row.length - j >= 12
-      if (gap > best && gap > (paragraphs ? 1.8 : axis ? 1.95 : 1.45)) {
+      if (gap <= Math.max(1, best)) continue
+      if (axis ? gap > (paragraphs ? 1.8 : 1.95) : gap > 1.45 || pairedColumns(row, j, cap)) {
         best = gap
         split = [row.slice(0, j), row.slice(j)]
       }
-      edge = Math.max(edge, row[j][axis + 2])
     }
   }
   return split ? split.flatMap((part) => groups(part, cap, ja)) : [glyphs]

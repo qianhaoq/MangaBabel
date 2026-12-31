@@ -338,3 +338,16 @@ test('只移除同一位置的重复识别，跨框长句必须已有完整分�
   assert.deepEqual(distinctCaptions([{ ...a, zh: '' }, a, a]), [a])
   assert.deepEqual(distinctCaptions([a, { ...a, box: null }]).length, 2)
 })
+
+test('英文长元音落在中文喊声末尾时换成停顿，普通缩写和非喊声不受影响', async (t) => {
+  const blocks = [
+    { text: 'Whyyyyy?!', zh: '为什么yyyy？！', box: [671, 225, 851, 349] },
+    { text: 'Our team!', zh: '我们是 AAAA！', box: [160, 218, 332, 347] },
+  ]
+  localReply(t, () => ({ blocks }))
+  const out = await runModel({ book: plusBook, settings: { ...offline, review: false }, image: panel })
+  assert.deepEqual(
+    out.map((b) => b.zh),
+    ['为什么——？！', '我们是 AAAA！']
+  )
+})

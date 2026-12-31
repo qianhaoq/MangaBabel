@@ -183,3 +183,31 @@ test('大气泡中的成排高字能还原，孤立竖线和贯通边框不动�
   assert.ok(layout('快跑！', 292, 235).size > layout('快跑！', 132, 93).size)
   assert.equal(layout('快跑。', 292, 235).size, layout('快跑。', 132, 93).size)
 })
+
+test('贴边连字仅在上下行字形印证时清除，不擦同一高度的气泡外文字', () => {
+  const render = (extra, expand) =>
+    testBalloon(
+      [30, 15, 91, 74],
+      (x, y) => {
+        if (x === 93) return 0
+        if (y >= 38 && y < 50) {
+          if (x === 92) return 182
+          if (x >= 35 && x <= 91 && (y < 40 || y >= 48 || (x - 35) % 12 < 2)) return 0
+          if (x >= 96 && x <= 104 && (y < 40 || y >= 48 || x < 98)) return 0
+        }
+        if (
+          ((y >= 20 && y < 32) || (extra && y >= 56 && y < 68)) &&
+          [34, 48, 62, 76].some((a) => x >= a && x < a + 6)
+        )
+          return 0
+        return 255
+      },
+      expand
+    )
+  const page = render(true, true)
+  assert.deepEqual(page.at(47, 44), [255, 255, 255, 255])
+  assert.equal(page.at(93, 44)[3], 0)
+  assert.equal(page.at(96, 44)[3], 0)
+  assert.equal(render(false, true).at(47, 44)[3], 0)
+  assert.equal(render(true, false).at(47, 44)[3], 0)
+})

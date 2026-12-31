@@ -87,20 +87,26 @@ export function balloonPatch(
   const islands: Island[] = []
   const display: Island[] = []
   const mask = new Uint8Array(size)
-  let used = 0
-  for (let i = 0; i < size; i++) {
-    if (marks[i] >= 3) continue
-    let head = used
-    queue[used++] = i
-    marks[i] = 4
+  const coreThreshold = peak - 103
+  function core(i: number) {
+    return marks[i] === 4 && !mask[i] && lum[i] < coreThreshold
+  }
+  // Keep the component offsets in a shared queue until painting. The
+  // optional second scan reuses this buffer for dense ink inside a fringe.
+  function island(i: number, start: number, dense = false) {
+    let head = start,
+      end = start,
+      adjacent = 0
+    const label = dense ? 5 : 4
+    queue[end++] = i
+    marks[i] = label
     let x1 = w,
       x2 = 0,
       y1 = h,
       y2 = 0,
       hits = 0,
       ink = 0
-    const start = head
-    while (head < used) {
+    while (head < end) {
       const j = queue[head++],
         x = j % w,
         y = Math.floor(j / w)
@@ -113,11 +119,20 @@ export function balloonPatch(
       for (let yy = Math.max(y - 1, 0); yy <= Math.min(h - 1, y + 1); yy++)
         for (let xx = Math.max(x - 1, 0); xx <= Math.min(w - 1, x + 1); xx++) {
           const p = yy * w + xx
-          if (marks[p] >= 3) continue
-          marks[p] = 4
-          queue[used++] = p
+          if (dense && marks[p] === 3) adjacent++
+          if (dense ? !core(p) : marks[p] >= 3) continue
+          marks[p] = label
+          queue[end++] = p
         }
     }
+    return { x1, y1, x2, y2, hits, ink, end, adjacent }
+  }
+  let used = 0
+  for (let i = 0; i < size; i++) {
+    if (marks[i] >= 3) continue
+    const start = used
+    const { x1, y1, x2, y2, hits, ink, end } = island(i, start)
+    used = end
     if (x1 === 0 || y1 === 0 || x2 === w - 1 || y2 === h - 1 || !ink) continue
     const cw = x2 - x1 + 1,
       ch = y2 - y1 + 1
@@ -156,6 +171,24 @@ export function balloonPatch(
   const reach = Math.min(pageWidth * 0.048, Math.max(pageWidth * 0.012, cap * 1.45))
   const radius = Math.min(4, Math.max(1, Math.round(pageWidth * 0.002)))
   let painted = 0
+  function paint(start: number, end: number, dense = false) {
+    for (let k = start; k < end; k++) {
+      const j = queue[k],
+        y = Math.floor(j / w),
+        x = j % w
+      if (Math.abs(lum[j] - peak) < 5) continue
+      for (let yy = Math.max(y - radius, 0); yy <= Math.min(y + radius, h - 1); yy++)
+        for (let xx = Math.max(x - radius, 0); xx <= Math.min(x + radius, w - 1); xx++) {
+          const p = yy * w + xx
+          if (!expand && (xx < l || xx >= r || yy < t || yy >= d)) continue
+          if (p !== j && marks[p] !== 3 && (!dense || lum[p] < coreThreshold)) continue
+          if (!mask[p]) {
+            mask[p] = 1
+            painted++
+          }
+        }
+    }
+  }
   for (const part of islands) {
     const [x1, y1, x2, y2] = part.bounds
     if (part.inside < 0.5) {
@@ -170,22 +203,54 @@ export function balloonPatch(
       )
       if (!nearby) continue
     }
-    for (let k = part.start; k < part.end; k++) {
-      const j = queue[k],
-        y = Math.floor(j / w),
-        x = j % w
-      if (Math.abs(lum[j] - peak) < 5) continue
-      for (let yy = Math.max(y - radius, 0); yy <= Math.min(y + radius, h - 1); yy++)
-        for (let xx = Math.max(x - radius, 0); xx <= Math.min(x + radius, w - 1); xx++) {
-          const p = yy * w + xx
-          if (!expand && (xx < l || xx >= r || yy < t || yy >= d)) continue
-          if (p !== j && marks[p] !== 3) continue
-          if (!mask[p]) {
-            mask[p] = 1
-            painted++
-          }
+    paint(part.start, part.end)
+  }
+  // Compression can join a word to a thin balloon outline through pale
+  // edge pixels. Recheck only unpainted, dark cores at the size of the
+  // detected type. A candidate must line up with neighbouring letters.
+  if (expand && !reversed && letters.length >= 4 && cap >= 7 && cap <= pageWidth * 0.045) {
+    const reachX = Math.round(Math.min(reach, cap * 1.15))
+    const regular = letters.filter(({ bounds: [, y, , z] }) => z - y >= cap * 0.71 && z - y <= cap * 1.34)
+    const left = Math.max(1, l - reachX),
+      right = Math.min(w - 1, r + reachX)
+    const top = Math.max(1, t - reachX),
+      bottom = Math.min(h - 1, d + reachX)
+    for (let y = top; y < bottom; y++)
+      for (let x = left; x < right; x++) {
+        const i = y * w + x
+        if (!core(i)) continue
+        const { x1, y1, x2: rx, y2: ry, end: tail, adjacent } = island(i, 0, true)
+        const x2 = rx + 1,
+          y2 = ry + 1
+        if (x1 < left || x2 > right || y1 < top || y2 > bottom) continue
+        const cw = x2 - x1,
+          ch = y2 - y1,
+          density = tail / (cw * ch)
+        if (
+          adjacent < cap * 0.4 ||
+          ch < cap * 0.72 ||
+          ch > cap * 1.32 ||
+          cw < cap * 0.16 ||
+          cw > cap * 7.5 ||
+          density < 0.16 ||
+          density > 0.72
+        )
+          continue
+        let above = false,
+          below = false,
+          row = false
+        for (const {
+          bounds: [a, b, c, e],
+        } of regular) {
+          const gap = Math.max(x1 - c, a - x2)
+          if (gap < cap * 1.25 && Math.abs(y1 + y2 - b - e) < cap * 0.55) row = true
+          if (gap > cap * 0.4) continue
+          if (y1 >= e && y1 - e < cap * 0.92) above = true
+          if (y2 <= b && b - y2 < cap * 0.92) below = true
         }
-    }
+        if (!(row || (above && below))) continue
+        paint(0, tail, true)
+      }
   }
   if (!painted || painted > area * 1.08) return null
   const out = new Uint8ClampedArray(size * 4)

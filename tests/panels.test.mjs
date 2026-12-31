@@ -210,3 +210,18 @@ test('手动框选、关闭本地校对、云端翻译都不发额外的裁片�
   assert.equal(output.length, 1)
   assert.deepEqual(urls, ['https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions'])
 })
+
+test('同一连通底色的两列多行短句按视觉间距复核，普通词间距不分框', async () => {
+  const inline = (dx) =>
+    draw(
+      caption(120, 130, 'white', 'black').replace('width="165"', 'width="285"') +
+        caption(120 + dx, 130, 'white', 'black').replace(/^<rect[^>]*>/, '')
+    )
+  const boxes = await textZones(await inline(114), 'en')
+  assert.equal(boxes.length, 2)
+  assert.ok(boxes[0].box[2] < boxes[1].box[0])
+  assert.ok(boxes.every((b) => b.glyphs === 14))
+  const line = { ...merged, box: [190, 175, 625, 290] }
+  assert.deepEqual(planCrops([line], boxes), [{ index: 0, boxes: boxes.map((b) => b.crop) }])
+  assert.equal((await textZones(await inline(109), 'en')).length, 1)
+})
