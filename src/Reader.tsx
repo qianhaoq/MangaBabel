@@ -1,6 +1,8 @@
+import { TargetPicker } from './Settings'
+import { StoryDialog } from './StoryDialog'
 import { PolishDialog } from './PolishDialog'
 import { isVertical, overlappingLetters } from './lettering'
-import { InkText, rectStyle } from './InkText'
+import { InkText, rectStyle, useLettering } from './InkText'
 import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointer } from 'react'
 import {
   ArrowLeft,
@@ -74,18 +76,14 @@ type Props = {
   initialPage?: number
   modal: boolean
 }
-const modes = [
-  ['original', '原图'],
-  ['bilingual', '对照'],
-  ['chinese', '中文'],
-] as const
+const modes: Mode[] = ['original', 'bilingual', 'chinese']
 const bound = (n: number, min = 0, max = 1000) => Math.min(max, Math.max(min, n))
 const pixels = (e: ReactPointer, rect: DOMRect) =>
   [
     bound(Math.round(((e.clientX - rect.x) / rect.width) * 1000)),
     bound(Math.round(((e.clientY - rect.y) / rect.height) * 1000)),
   ] as const
-const buttonMode = (m?: string): m is Mode => modes.some((i) => i[0] === m)
+const buttonMode = (m?: string): m is Mode => modes.some((i) => i === m)
 type Action = {
   kind: 'draw' | 'move' | 'size' | 'place'
   start: readonly [number, number]
@@ -176,8 +174,9 @@ function PageCanvas({
       viewport.current.scrollTop = 0
       viewport.current.scrollLeft = (viewport.current.scrollWidth - viewport.current.clientWidth) / 2
     }
-  }, [page.idx, zoom, fit, mode, dimensions.width])
+  }, [page.idx, zoom, fit, dimensions.width])
   const ratio = page.height / page.width
+  const { lettering, notes } = useLettering(image, blocks, page.target, ratio, page.src)
   const pad = dimensions.width < 630 ? 12 : 42
   const base = Math.max(
     190,
@@ -260,9 +259,10 @@ function PageCanvas({
             </span>
           )}
           {mode === 'chinese' &&
-            blocks.map((b) => (
+            lettering.map((b) => (
               <InkText
                 target={page.target}
+                note={notes.get(b.id)}
                 key={b.id}
                 line={b}
                 aspect={page.height / page.width}
@@ -283,7 +283,7 @@ function PageCanvas({
                     'region ' + (selected ? 'active' : '') + ' ' + (tool !== 'select' ? 'passive' : '')
                   }
                   key={b.id}
-                  style={rectStyle(rect)}
+                  style={{ ...rectStyle(rect), rotate: b.angle ? b.angle + 'deg' : undefined }}
                   onClick={() => select(b.id)}
                 >
                   <button
@@ -373,18 +373,13 @@ export function Reader({
   modal: outerModal,
 }: Props) {
   const [polishing, setPolishing] = useState(false)
-  const modal = outerModal || polishing
+  const [memory, setMemory] = useState(false)
+  const modal = outerModal || polishing || memory
   const target = s.languages[s.settings.target]
-  const savedMode = safeRead('mode')
-  const [mode, setMode] = useState<Mode>(
-    buttonMode(initialMode)
-      ? initialMode
-      : buttonMode(savedMode) && !(!b.translated && savedMode === 'chinese')
-        ? savedMode
-        : b.translated
-          ? 'chinese'
-          : 'bilingual'
-  )
+  // Normal opening always paints the selected language on the page as soon
+  // as its draft exists. A deep link can still explicitly open proofreading.
+  const [mode, setMode] = useState<Mode>(buttonMode(initialMode) ? initialMode : 'chinese')
+  const [peeking, peek] = useState(false)
   const [idx, setIdx] = useState(bound(initialPage || b.position || 1, 1, b.total || 1))
   const [page, loadPage] = useState<Page | null>(null),
     [pages, setPages] = useState<Brief[]>([])
@@ -454,7 +449,7 @@ export function Reader({
   }, [mode, idx, b.id])
   const switchMode = (m: Mode) => {
     setMode(m)
-    remember('mode', m)
+    peek(false)
     setTool('select')
     expand(false)
     if (m === 'bilingual') fullscreen(false)
@@ -572,6 +567,11 @@ export function Reader({
       setSaving(false)
     }
   }
+  const finishEdit = async () => {
+    if (dirty && !(await save())) return
+    activate('')
+    switchMode('chinese')
+  }
   const turn = async (n: number) => {
     if (saving || n < 1 || n > total || n === idx) return
     if (textJob) {
@@ -580,12 +580,49 @@ export function Reader({
     }
     if (dirty && !(await save())) return
     setIdx(n)
+    peek(false)
+    if (mode === 'original') switchMode('chinese')
     expand(false)
   }
   const translate = async (kind: Job['mode'], box?: Box) => {
     if (dirty && !(await save())) return
     if (!page || livePage) return
+    if (mode === 'original') switchMode('chinese')
     await a.translate(b, kind, idx, box, kind === 'page' && !!page.translatedAt)
+  }
+  const latestBlocks = useRef(blocks)
+  latestBlocks.current = blocks
+  const calibrate = async () => {
+    if (!page || polishBusy) return
+    setTextJob('calibration')
+    const current = request.current
+    try {
+      const { boxes } = await api<{ boxes: (Box | null)[] }>('books/' + b.id + '/calibrate/' + idx, 'POST', {
+        blocks,
+        version: page.version,
+        target: page.target,
+      })
+      if (current !== request.current) return
+      if (latestBlocks.current !== blocks || blocks.length !== boxes.length) {
+        a.notice('对白已修改，请重新校准。')
+        return
+      }
+      let changes = 0
+      const next = blocks.map((bl, i) => {
+        const box = boxes[i]
+        if (bl.fixedBox || !box || JSON.stringify(box) === JSON.stringify(bl.box)) return bl
+        changes++
+        return { ...bl, box }
+      })
+      if (!changes) return a.notice('没有需要调整的位置，已保留手动框。')
+      setBlocks(next)
+      switchMode('bilingual')
+      a.notice('已调整 ' + changes + ' 处位置，核对后保存。')
+    } catch (e) {
+      a.notice(errorMessage(e), 'error')
+    } finally {
+      setTextJob('')
+    }
   }
   const translateOne = async (bl: Block) => {
     if (!bl.text.trim()) return
@@ -616,7 +653,8 @@ export function Reader({
   }
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (modal) return
+      if (modal || e.defaultPrevented || e.isComposing || document.querySelector('.reader .drop .menu'))
+        return
       if ((e.metaKey || e.ctrlKey) && e.key === 's') {
         e.preventDefault()
         save()
@@ -629,7 +667,15 @@ export function Reader({
         e.altKey
       )
         return
-      if (e.key === 'ArrowRight' || e.key === 'PageDown') {
+      if (
+        e.code === 'Space' &&
+        mode === 'chinese' &&
+        ready &&
+        !document.activeElement?.closest('button,a,[contenteditable]')
+      ) {
+        e.preventDefault()
+        peek(true)
+      } else if (e.key === 'ArrowRight' || e.key === 'PageDown') {
         e.preventDefault()
         turn(idx + 1)
       } else if (e.key === 'ArrowLeft' || e.key === 'PageUp') {
@@ -639,11 +685,13 @@ export function Reader({
         if (tool !== 'select') setTool('select')
         else if (focus) fullscreen(false)
         else if (active) activate('')
+        else if (compare) finishEdit()
+        else if (mode === 'original') switchMode('chinese')
         else goBack()
       } else if (e.key.toLowerCase() === 'f') {
-        if (compare) setMode(ready ? 'chinese' : 'original')
+        if (compare) setMode('chinese')
         fullscreen((x) => !x)
-      } else if (['1', '2', '3'].includes(e.key)) switchMode(modes[Number(e.key) - 1][0])
+      } else if (['1', '2', '3'].includes(e.key)) switchMode(modes[Number(e.key) - 1])
     }
     const onPaste = (e: ClipboardEvent) => {
       if (modal || ['INPUT', 'TEXTAREA'].includes(document.activeElement?.tagName || '')) return
@@ -653,9 +701,16 @@ export function Reader({
         addFiles(images)
       }
     }
+    const release = (event: Event) => {
+      if (!(event instanceof KeyboardEvent) || event.code === 'Space') peek(false)
+    }
+    window.addEventListener('blur', release)
+    window.addEventListener('keyup', release)
     window.addEventListener('keydown', onKey)
     window.addEventListener('paste', onPaste)
     return () => {
+      window.removeEventListener('blur', release)
+      window.removeEventListener('keyup', release)
       window.removeEventListener('keydown', onKey)
       window.removeEventListener('paste', onPaste)
     }
@@ -677,7 +732,7 @@ export function Reader({
     a.show({ kind: 'add', url: b.nextUrl })
   }
   const toggleFocus = () => {
-    if (compare) setMode(ready ? 'chinese' : 'original')
+    if (compare) setMode('chinese')
     fullscreen(!focus)
   }
   const toggleRail = () => {
@@ -726,22 +781,10 @@ export function Reader({
             <ChevronDown size={14} />
           </button>
         </div>
-        <div className="mode-switch" aria-label="阅读模式">
-          {modes.map(([m, label], i) => (
-            <button
-              key={m}
-              aria-pressed={mode === m}
-              title={(m === 'chinese' ? target : label) + ' · ' + (i + 1)}
-              onClick={() => switchMode(m)}
-            >
-              {m === 'chinese' && cfg.target !== 'zh-Hans' ? '译文' : label}
-            </button>
-          ))}
-        </div>
         <div className="r-actions">
           <IconBtn
             label={b.saved ? '取消收藏' : '加入收藏'}
-            className={b.saved ? 'accent' : ''}
+            className={'r-bookmark' + (b.saved ? ' accent' : '')}
             onClick={() => a.star(b)}
           >
             <Bookmark size={18} fill={b.saved ? 'currentColor' : 'none'} />
@@ -750,9 +793,27 @@ export function Reader({
             <Maximize size={17} />
           </IconBtn>
           <Menu label="阅读器选项" trigger={<Ellipsis size={20} />}>
+            {!compare && ready && (
+              <button onClick={() => switchMode(mode === 'original' ? 'chinese' : 'original')}>
+                <FileImage />
+                {mode === 'original' ? '显示译文' : '查看原图'}
+              </button>
+            )}
+            <button className="mobile-bookmark" onClick={() => a.star(b)}>
+              <Bookmark />
+              {b.saved ? '取消收藏' : '加入收藏'}
+            </button>
             <button onClick={() => a.show({ kind: 'book', book: b })}>
               <PencilLine />
               作品信息与笔记
+            </button>
+            <button disabled={polishBusy || dirty} onClick={() => setMemory(true)}>
+              <BookA />
+              作品记忆
+            </button>
+            <button disabled={polishBusy || !blocks.length} onClick={calibrate}>
+              <ScanText />
+              校准本页位置
             </button>
             <button onClick={openChapters}>
               <Library />
@@ -802,15 +863,73 @@ export function Reader({
               使用帮助
             </button>
           </Menu>
+          <span className="r-divider" />
           {!compare && (
-            <button
-              className="btn primary small r-translate"
-              disabled={loading || !page || !!livePage}
-              onClick={() => (ready ? switchMode('bilingual') : translate('page'))}
-            >
-              <Languages size={16} />
-              {livePage ? '翻译中' : ready ? '校对译文' : '翻译本页'}
+            <TargetPicker state={s} actions={a} reader disabled={dirty || saving || !!textJob || !!live} />
+          )}
+          {compare ? (
+            <button className="btn dark small r-finish" disabled={saving || !!textJob} onClick={finishEdit}>
+              <Check size={15} />
+              完成校对
             </button>
+          ) : mode === 'original' && ready ? (
+            <button className="btn dark small r-finish" onClick={() => switchMode('chinese')}>
+              显示译文
+            </button>
+          ) : livePage ? (
+            <div className="r-progress">
+              <span role="status" title={live.message}>
+                <Spinner size={14} />
+                {live.mode === 'chapter' ? live.done + ' / ' + live.total : '翻译中'}
+              </span>
+              <IconBtn label="停止翻译" onClick={stop}>
+                <X size={14} />
+              </IconBtn>
+            </div>
+          ) : (
+            <div className={'page-action' + (ready ? ' proof-action' : '')}>
+              <button
+                className="r-translate"
+                disabled={loading || !page}
+                onClick={() => (ready ? switchMode('bilingual') : translate('page'))}
+              >
+                {ready ? <PencilLine size={15} /> : <Languages size={16} />}
+                {ready ? '校对译文' : '翻译本页'}
+              </button>
+              <Menu label="更多翻译选项" trigger={<ChevronDown size={15} />}>
+                {total > 1 && b.translated < total && (
+                  <button disabled={loading || !page || !!live} onClick={() => translate('chapter')}>
+                    <BookOpen />
+                    翻译整话
+                  </button>
+                )}
+                {ready ? (
+                  <button disabled={loading || !page} onClick={() => translate('page')}>
+                    <RefreshCcw />
+                    重译本页
+                  </button>
+                ) : (
+                  <button disabled={loading || !page} onClick={() => switchMode('bilingual')}>
+                    <PencilLine />
+                    校对译文
+                  </button>
+                )}
+                <button
+                  disabled={loading || !page}
+                  onClick={() => {
+                    switchMode('bilingual')
+                    setTool('draw')
+                  }}
+                >
+                  <ScanText />
+                  框选补译
+                </button>
+                <button onClick={() => a.show({ kind: 'settings' })}>
+                  <Settings />
+                  翻译设置
+                </button>
+              </Menu>
+            </div>
           )}
         </div>
       </header>
@@ -861,7 +980,7 @@ export function Reader({
               key={page.idx}
               page={page}
               blocks={blocks}
-              mode={mode}
+              mode={peeking ? 'original' : mode}
               tool={tool}
               setTool={setTool}
               active={active}
@@ -903,20 +1022,16 @@ export function Reader({
               <button onClick={() => setTool('select')}>取消</button>
             </div>
           )}
-          {mode === 'chinese' && page && !ready && !loading && (
-            <div className="selection-help">
-              {livePage ? (
-                <>
-                  <Spinner size={15} />
-                  正在识别并翻译…
-                </>
-              ) : (
-                <>
-                  本页还没有{target}译文<button onClick={() => translate('page')}>翻译本页</button>
-                </>
-              )}
-            </div>
-          )}
+          {!compare &&
+            !focus &&
+            completed?.status === 'failed' &&
+            !livePage &&
+            completed.current === idx &&
+            !ready && (
+              <div role="alert" className="selection-help">
+                {completed.error}
+              </div>
+            )}
           <div className="r-dock">
             <div className="dock-start">
               <IconBtn label={thumbs ? '隐藏页面' : '显示页面'} onClick={toggleRail}>
@@ -995,7 +1110,7 @@ export function Reader({
           <aside className="translations">
             <div className="tx-header">
               <div className="tx-title">
-                <h3>对照翻译</h3>
+                <h3>校对译文</h3>
                 <span>
                   {langName[b.lang]} <ArrowRight size={13} /> {target}
                 </span>
@@ -1171,6 +1286,13 @@ export function Reader({
                             </IconBtn>
                           </div>
                         </div>
+                        {bl.speaker && (
+                          <div className="speaker-hint">
+                            推测 · {bl.speaker}
+                            {bl.listener && ' 对 ' + bl.listener}
+                            {bl.voice && ' · ' + bl.voice}
+                          </div>
+                        )}
                         <textarea
                           className="source-txt"
                           aria-label={'原文 ' + (i + 1)}
@@ -1261,6 +1383,18 @@ export function Reader({
           </aside>
         )}
       </div>
+      {memory && page && (
+        <StoryDialog
+          book={b}
+          page={page}
+          close={() => setMemory(false)}
+          inspect={(id) => {
+            setMemory(false)
+            switchMode('bilingual')
+            select(id)
+          }}
+        />
+      )}
       {polishing && page && (
         <PolishDialog
           state={s}

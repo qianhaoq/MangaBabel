@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {
   Cloud,
   Cpu,
@@ -34,10 +34,14 @@ export function TargetPicker({
   state: s,
   actions: a,
   compact = false,
+  reader = false,
+  disabled = false,
 }: {
   state: State
   actions: Actions
   compact?: boolean
+  reader?: boolean
+  disabled?: boolean
 }) {
   const [busy, setBusy] = useState(false)
   const change = async (target: string) => {
@@ -58,9 +62,9 @@ export function TargetPicker({
       <span>{s.languages[s.settings.target]}</span>
       <ChevronDown size={13} />
       <select
-        disabled={busy}
+        disabled={busy || disabled}
         value={s.settings.target}
-        aria-label={compact ? '工作台目标语言' : '快速翻译目标语言'}
+        aria-label={reader ? '阅读器目标语言' : compact ? '工作台目标语言' : '快速翻译目标语言'}
         onChange={(e) => change(e.target.value)}
       >
         {langItems(s).map((o) => (
@@ -94,7 +98,7 @@ function Switch({
   )
 }
 const install =
-  'dsh plugin --profile web add https://github.com/qianhaoq/MangaBabel/releases/download/v1.1.1/dsh-mangababel-1.0.0.tgz'
+  'dsh plugin --profile web add https://github.com/qianhaoq/MangaBabel/releases/download/v1.3.0/dsh-mangababel-1.0.0.tgz'
 function DshPanel({ state: s, actions: a }: Props) {
   const [busy, setBusy] = useState(false),
     [copied, copy] = useState(false)
@@ -203,8 +207,10 @@ function DshPanel({ state: s, actions: a }: Props) {
     </div>
   )
 }
+type ModelEntry = { id: string; name?: string; vision?: boolean | null }
+const manualId = '__other_model__'
 const presetModels: Record<string, string[]> = {
-  deepseek: ['deepseek-flash'],
+  deepseek: ['deepseek-flash', 'deepseek-v4-pro'],
   qwen: ['qwen3.5-plus'],
   intl: ['qwen3.5-plus'],
   openai: ['gpt-4.1-mini'],
@@ -223,7 +229,12 @@ export function SettingsModal({ state: s, actions: a, status, tab }: Props) {
   const [busy, work] = useState(''),
     [error, warn] = useState(''),
     [message, info] = useState('')
-  const [models, list] = useState<string[]>([])
+  const [models, list] = useState<ModelEntry[]>([])
+  const [loadingModels, setLoadingModels] = useState(false)
+  const [manual, setManual] = useState(false)
+  const [manualVision, setManualVision] = useState(false)
+  const [changingKey, changeKey] = useState(false)
+  const catalogRequest = useRef<AbortController | null>(null)
   const p = s.providers.find((item) => item.id === cfg.provider)!
   const local = cfg.provider === 'local',
     custom = cfg.provider === 'custom'
@@ -243,7 +254,10 @@ export function SettingsModal({ state: s, actions: a, status, tab }: Props) {
     setKey('')
     show(false)
     store(next.remembered)
-    list([])
+    resetList()
+    changeKey(false)
+    setManual(false)
+    setManualVision(false)
   }
   const payload = { ...cfg, apiKey: key.trim() || undefined, remember, preferencesOnly: true }
   const request = async (kind: string, fn: () => Promise<void>) => {
@@ -261,7 +275,7 @@ export function SettingsModal({ state: s, actions: a, status, tab }: Props) {
   }
   const save = () =>
     request('save', async () => {
-      if (!cfg.model.trim()) throw Error('请选择或输入模型 ID。')
+      if (!cfg.model.trim()) throw Error('请先选择一个翻译模型。')
       const res = await api<Pick<State, 'providers'>>('settings', 'PUT', payload)
       await a.refresh()
       a.show(null)
@@ -276,27 +290,92 @@ export function SettingsModal({ state: s, actions: a, status, tab }: Props) {
       const result = await api<{ translation: string }>('verify', 'POST', payload)
       info('文本连接成功 · ' + result.translation)
     })
-  const fetchModels = () =>
-    request('models', async () => {
-      const { models } = await api<{ models: string[] }>('models', 'POST', payload)
-      list(models)
-      if (!cfg.model) modify({ model: models[0] })
-      info('已读取 ' + models.length + ' 个模型，可在下方选择或输入 ID。')
-    })
+  const resetList = () => {
+    catalogRequest.current?.abort()
+    setLoadingModels(false)
+    list([])
+  }
+  const fetchModels = async (auto = false) => {
+    if (local || dsh) return
+    catalogRequest.current?.abort()
+    const controller = new AbortController()
+    catalogRequest.current = controller
+    setLoadingModels(true)
+    if (!auto) {
+      info('')
+      warn('')
+    }
+    try {
+      const result = await api<{ models: string[]; entries?: ModelEntry[] }>(
+        'models',
+        'POST',
+        payload,
+        controller.signal
+      )
+      if (controller.signal.aborted) return
+      const entries = result.entries || result.models.map((id) => ({ id }))
+      list(entries)
+      if (!cfg.model && !manual) {
+        const match = entries.find((entry: ModelEntry) => entry.vision === true) || entries[0]
+        if (match) set((latest) => (latest.model ? latest : { ...latest, model: match.id }))
+      }
+      if (!auto) info('已读取 ' + entries.length + ' 个模型。')
+    } catch (e) {
+      if (!controller.signal.aborted && !auto) warn(errorMessage(e))
+    } finally {
+      if (!controller.signal.aborted) setLoadingModels(false)
+    }
+  }
+  useEffect(() => {
+    // Only contact an already configured provider. An edited address must
+    // never receive a credential associated with a different service.
+    if (!dsh && !local && same && hasKey && !key) void fetchModels(true)
+    return () => catalogRequest.current?.abort()
+  }, [cfg.provider, dsh, hasKey, same, !!key])
   const forget = () =>
     request('forget', async () => {
       await api('settings', 'PUT', { ...cfg, model: p.model, forget: true })
       setKey('')
       store(false)
+      resetList()
+      changeKey(false)
       await a.refresh()
       info('已移除这把密钥。')
     })
-  const choices = local
-    ? status?.models.map((m) => m.name) || []
+  const choices: ModelEntry[] = local
+    ? status?.models.map((m) => ({ id: m.name, vision: m.vision })) || []
     : models.length
       ? models
-      : presetModels[p.id] || []
-  const allModels = [...new Set([cfg.model, ...choices].filter(Boolean))]
+      : (presetModels[p.id] || []).map((id) => ({ id }))
+  const labelFor = (id: string) => {
+    if (p.id === 'deepseek' && id === 'deepseek-flash') return 'DeepSeek Flash · 直接读图'
+    if (p.id === 'deepseek' && id === 'deepseek-v4-pro') return 'DeepSeek V4 Pro · 搭配 Flash 读图'
+    const entry = choices.find((m) => m.id === id)
+    const name = entry?.name || id
+    return name + (entry?.vision === false ? ' · 仅文本' : '')
+  }
+  const choose = (id: string) => {
+    setManual(id === manualId)
+    if (id === manualId) {
+      modify({ model: '', visionModel: '' })
+      return
+    }
+    if (p.id === 'deepseek') {
+      setManualVision(false)
+      modify({ model: id, visionModel: id === 'deepseek-v4-pro' ? 'deepseek-flash' : '' })
+    } else modify({ model: id, visionModel: id === cfg.visionModel ? '' : cfg.visionModel })
+  }
+  const ids = choices.map((c) => c.id)
+  const allModels = [...new Set([...(manual ? [] : [cfg.model]), ...ids].filter(Boolean))]
+  const visionModels = [
+    ...new Set(
+      [
+        ...(manualVision ? [] : [cfg.visionModel || '']),
+        ...choices.filter((c) => c.vision !== false).map((c) => c.id),
+      ].filter((id) => id && id !== cfg.model)
+    ),
+  ]
+  const other = { value: manualId, label: '手动输入模型 ID…' }
   const keyState = p.fromEnv
     ? '使用环境变量 ' + p.env
     : p.remembered
@@ -378,13 +457,23 @@ export function SettingsModal({ state: s, actions: a, status, tab }: Props) {
                     modify({ endpoint: e.target.value })
                     setKey('')
                     store(false)
-                    list([])
+                    resetList()
                   }}
                 />
                 <small>兼容 OpenAI Chat Completions。切换地址后请重新填写密钥。</small>
               </label>
             )}
-            {!local ? (
+            {hasKey && !changingKey && !local ? (
+              <div className="stored-auth">
+                <ShieldCheck size={16} />
+                <span>
+                  {p.label} · {keyState}
+                </span>
+                <button type="button" className="text-btn" onClick={() => changeKey(true)}>
+                  管理密钥
+                </button>
+              </div>
+            ) : !local ? (
               <div className="field">
                 <div className="pref-label">
                   <label htmlFor="provider-key">API Key</label>
@@ -403,9 +492,12 @@ export function SettingsModal({ state: s, actions: a, status, tab }: Props) {
                     value={key}
                     onChange={(e) => {
                       setKey(e.target.value)
-                      list([])
+                      resetList()
                       warn('')
                       info('')
+                    }}
+                    onBlur={() => {
+                      if (key.trim() && !custom && !models.length && !loadingModels) void fetchModels(true)
                     }}
                     type={reveal ? 'text' : 'password'}
                     placeholder={
@@ -447,73 +539,93 @@ export function SettingsModal({ state: s, actions: a, status, tab }: Props) {
             )}
             <div className="field">
               <div className="pref-label">
-                <label htmlFor="translation-model">翻译模型</label>
+                <span>翻译模型</span>
                 {!local && (
-                  <button type="button" className="text-btn" onClick={fetchModels}>
-                    {busy === 'models' ? <Spinner size={13} /> : <RefreshCw size={13} />}读取模型
+                  <button
+                    type="button"
+                    className="text-btn"
+                    onClick={() => fetchModels()}
+                    disabled={loadingModels}
+                  >
+                    {loadingModels ? <Spinner size={13} /> : <RefreshCw size={13} />}读取模型
                   </button>
                 )}
               </div>
-              <div className="model-choice">
+              <Combo
+                label="选择翻译模型"
+                value={manual ? manualId : cfg.model}
+                items={[
+                  ...(!cfg.model && !manual
+                    ? [{ value: '', label: loadingModels ? '正在读取模型…' : '请选择翻译模型' }]
+                    : []),
+                  ...allModels.map((id) => ({ value: id, label: labelFor(id) })),
+                  other,
+                ]}
+                onChange={choose}
+              />
+              {manual && (
                 <input
-                  value={cfg.model}
                   id="translation-model"
+                  value={cfg.model}
+                  aria-label="翻译模型 ID"
                   placeholder="输入模型 ID"
-                  onChange={(e) => modify({ model: e.target.value })}
                   autoComplete="off"
                   spellCheck={false}
+                  onChange={(e) => modify({ model: e.target.value })}
                 />
-                {allModels.length > 0 && (
-                  <label className="model-drop">
-                    <ChevronDown size={16} />
-                    <select
-                      aria-label="选择翻译模型"
-                      value={cfg.model}
-                      onChange={(e) => modify({ model: e.target.value })}
-                    >
-                      {allModels.map((m) => (
-                        <option key={m} value={m}>
-                          {m}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                )}
-              </div>
-              <small className="pref-muted">
-                {local
-                  ? activeModel
+              )}
+              {local ? (
+                <small className="pref-muted">
+                  {activeModel
                     ? activeModel.vision === false
                       ? '此模型只能翻译文字。'
                       : '图片和对白由本机处理。'
-                    : '请确认该模型已安装。'
-                  : '整页翻译需要视觉模型。纯文本模型可在高级设置中搭配识图模型。'}
-              </small>
+                    : '请确认本机已安装这个模型。'}
+                </small>
+              ) : cfg.visionModel ? (
+                <small className="pref-muted">
+                  先由 {cfg.visionModel} 读图，再由 {cfg.model} 翻译，两次请求分别计费。
+                </small>
+              ) : choices.find((m) => m.id === cfg.model)?.vision === false ? (
+                <small className="pref-muted">此模型只支持文字，可在更多选项中选择识图模型。</small>
+              ) : null}
             </div>
-            <details className="advanced" open={cfg.visionModel ? true : undefined}>
+            <details className="advanced">
               <summary>
                 <SlidersHorizontal size={15} />
-                高级设置
+                更多选项
+                <span className="tone-summary">
+                  {cfg.tone === 'literal' ? '忠实原文' : cfg.tone === 'natural' ? '自然流畅' : '生动漫画感'}
+                </span>
                 <ChevronDown size={15} />
               </summary>
               {!local && (
-                <label>
-                  识图模型（可选）
-                  <input
-                    value={cfg.visionModel || ''}
-                    placeholder={p.id === 'deepseek' ? '例如 deepseek-flash' : '留空使用翻译模型'}
-                    onChange={(e) => modify({ visionModel: e.target.value })}
-                    autoComplete="off"
-                    spellCheck={false}
-                    list="vision-models"
+                <div className="field">
+                  识图模型
+                  <Combo
+                    label="选择识图模型"
+                    value={manualVision ? manualId : cfg.visionModel || ''}
+                    items={[
+                      { value: '', label: '使用翻译模型' },
+                      ...visionModels.map((id) => ({ value: id, label: labelFor(id) })),
+                      other,
+                    ]}
+                    onChange={(id) => {
+                      setManualVision(id === manualId)
+                      modify({ visionModel: id === manualId ? '' : id })
+                    }}
                   />
-                  <datalist id="vision-models">
-                    {choices.map((m) => (
-                      <option key={m} value={m} />
-                    ))}
-                  </datalist>
-                  <small>使用同一服务商的另一个模型读图，会分两步请求，可能额外计费。</small>
-                </label>
+                  {manualVision && (
+                    <input
+                      value={cfg.visionModel || ''}
+                      aria-label="识图模型 ID"
+                      placeholder="输入模型 ID"
+                      autoComplete="off"
+                      spellCheck={false}
+                      onChange={(e) => modify({ visionModel: e.target.value })}
+                    />
+                  )}
+                </div>
               )}
               <div className="field">
                 翻译风格
@@ -554,7 +666,7 @@ export function SettingsModal({ state: s, actions: a, status, tab }: Props) {
                 {local ? <ShieldCheck size={15} /> : <Globe2 size={15} />}
                 {local
                   ? '偏好保存在本机，每种语言单独保留译稿。'
-                  : '内容直连所选服务，测试会发送一句英文，可能计费。'}
+                  : '翻译会发送所选图文、术语和本作先前的场景与人物线索。测试会发送一句英文，可能计费。'}
               </p>
             )}
           </div>

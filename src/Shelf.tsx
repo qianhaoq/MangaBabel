@@ -116,9 +116,12 @@ export function Featured({
                   : '阅读译文'
                 : '开始阅读'}
           </button>
-          <button className="btn glass" onClick={() => actions.open(b, 'bilingual')}>
+          <button
+            className="btn glass"
+            onClick={() => actions.open(b, b.translated ? 'bilingual' : undefined)}
+          >
             <Languages size={17} />
-            {b.translated ? '对照校译' : '翻译漫画'}
+            {b.translated ? '校对译文' : '翻译漫画'}
           </button>
         </div>
       </div>
@@ -287,9 +290,9 @@ function BookTile({
         )}
       </div>
       <div className="list-actions">
-        <button className="btn light small" onClick={() => a.open(b, 'bilingual')}>
+        <button className="btn light small" onClick={() => a.open(b, b.translated ? 'bilingual' : undefined)}>
           <Languages size={15} />
-          对照翻译
+          {b.translated ? '校对译文' : '翻译漫画'}
         </button>
         {listInfo ? (
           <BookOptions a={a} b={b} view={view} />

@@ -280,7 +280,12 @@ export function Menu({
       if (!ref.current?.contains(e.target as Node)) set(false)
     }
     const key = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') set(false)
+      if (e.key === 'Escape' && ref.current?.querySelector('.menu')) {
+        e.preventDefault()
+        e.stopPropagation()
+        set(false)
+        ref.current.querySelector<HTMLButtonElement>('.trigger')?.focus()
+      }
     }
     document.addEventListener('pointerdown', click)
     document.addEventListener('keydown', key)

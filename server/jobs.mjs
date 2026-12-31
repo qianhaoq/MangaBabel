@@ -1,3 +1,5 @@
+import { buildStory } from './memory.mjs'
+import { verifyMeanings } from './proof.mjs'
 import { randomUUID } from 'node:crypto'
 import { AppError, check, plain } from './common.mjs'
 import * as store from './store.mjs'
@@ -82,7 +84,17 @@ export function enqueue(id, input, cfg = store.settings()) {
   }
   const ctrl = new AbortController()
   store.saveJob(j)
-  queue.push({ job: j, ctrl, cfg, skipTranslated: !!input.skipTranslated })
+  queue.push({
+    job: j,
+    ctrl,
+    cfg,
+    skipTranslated: !!input.skipTranslated || mode === 'chapter',
+    proof:
+      mode === 'chapter' &&
+      input.proof === true &&
+      (cfg.provider === 'deepseek' || (cfg.provider === 'custom' && /^deepseek[-/]/i.test(cfg.model))) &&
+      !cfg.visionModel,
+  })
   setImmediate(drain)
   return j
 }
@@ -109,6 +121,9 @@ async function drain() {
   try {
     setJob(j, { status: 'running', message: '正在读取页面', startedAt: Date.now() })
     const chapter = j.mode === 'chapter'
+    // Never send past drafts, proofreader edits or another provider's output
+    // to a cloud engine. Only carry over its immediately preceding response.
+    let context = []
     for (let i = 1; i <= j.total; i++) {
       signal.throwIfAborted()
       const n = chapter ? i : j.page
@@ -132,17 +147,27 @@ async function drain() {
         const previous =
           cfg.provider === 'local' && n > 1
             ? store.pageInfo(book.id, n - 1, cfg.target)?.blocks.slice(-3)
-            : []
-        const blocks = await runModel({
+            : chapter
+              ? context
+              : []
+        const terms = store.getTerms(book.seriesKey, cfg.target)
+        const story = j.selection ? undefined : buildStory(store.db, book, n, cfg, terms)
+        let blocks = await runModel({
           book,
           settings: cfg,
           image,
-          terms: store.getTerms(book.seriesKey, cfg.target),
+          terms,
+          story,
+          repairMissing: running.proof,
           selection: j.selection,
           signal,
           previous,
         })
         signal.throwIfAborted()
+        if (running.proof && !story?.review) {
+          blocks = await verifyMeanings(blocks, story, { book, terms, settings: cfg, signal })
+          signal.throwIfAborted()
+        }
         if (j.mode === 'region') check(blocks.length > 0, '选区内没有识别到文字，请扩大范围重试。')
         store.saveBlocks(
           book.id,
@@ -150,9 +175,13 @@ async function drain() {
           j.mode === 'region' ? [...p.blocks, ...blocks] : blocks,
           cfg.model,
           p.version,
-          cfg.target
+          cfg.target,
+          story ? { story, cfg, terms } : undefined
         )
-      }
+        if (chapter && cfg.provider !== 'local') {
+          context = blocks.filter((b) => b.text && b.kind !== 'effect' && b.kind !== 'display').slice(-3)
+        }
+      } else context = []
       setJob(j, { done: i })
     }
     setJob(j, { status: 'completed', message: '已完成', endedAt: Date.now() })

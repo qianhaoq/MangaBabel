@@ -1,4 +1,5 @@
 import sharp from 'sharp'
+import { anchorColumns } from './anchors.mjs'
 const clamp = (v, l, h) => Math.min(h, Math.max(l, v))
 const bounds = (b, w, h) => b.map((n, i) => Math.round((n * (i % 2 ? h : w)) / 1000))
 const normalized = (b, w, h) => b.map((n, i) => clamp(Math.round((n * 1000) / (i % 2 ? h : w)), 0, 1000))
@@ -187,8 +188,7 @@ function panel(data, w, h, box) {
   return { rect, ratio, colorful, bg: colorful ? hex(bg) : '#ffffff' }
 }
 
-export async function refineLayout(image, blocks, lang) {
-  if (!blocks.length || !blocks.some((b) => b.box)) return blocks
+async function sourcePixels(image) {
   const { data, info } = await sharp(image)
     .resize({ width: 1060, height: 1550, fit: 'inside', withoutEnlargement: true })
     .flatten({ background: '#fff' })
@@ -198,51 +198,37 @@ export async function refineLayout(image, blocks, lang) {
     .toBuffer({ resolveWithObject: true })
   const w = info.width,
     h = info.height
-  // A narrow vertical line can be reported separately from the other lines
-  // inside the same Japanese caption. Join only when the background connects.
-  if (lang === 'ja') {
-    const lines = readingOrder(blocks)
-    const joined = []
-    for (const b of lines) {
-      const prev = joined.at(-1)
-      if (prev?.box && b.box) {
-        const a = bounds(prev.box, w, h),
-          z = bounds(b.box, w, h)
-        const dy = Math.min(a[3], z[3]) - Math.max(a[1], z[1])
-        const dx = a[0] - z[2]
-        if (
-          dx < w * 0.065 &&
-          dx > -w * 0.025 &&
-          dy > 0.6 * Math.min(a[3] - a[1], z[3] - z[1]) &&
-          z[3] - z[1] > z[2] - z[0]
-        ) {
-          const union = [
-            Math.min(a[0], z[0]),
-            Math.min(a[1], z[1]),
-            Math.max(a[2], z[2]),
-            Math.max(a[3], z[3]),
-          ]
-          const m = panel(data, w, h, union)
-          if (m && m.ratio > 0.72 && area(intersection(m.rect, union)) > area(union) * 0.78) {
-            joined[joined.length - 1] = {
-              ...prev,
-              box: normalized(union, w, h),
-              text: prev.text + b.text,
-              zh: prev.zh + b.zh,
-            }
-            continue
-          }
-        }
-      }
-      joined.push(b)
-    }
-    blocks = joined
-  }
+  return { data, w, h }
+}
+
+// Layout never merges, drops or rewrites transcripts. Cloud and local
+// translation stages keep the same region ID through every correction.
+function place({ data, w, h }, blocks, lang, saved) {
   const others = blocks.map((b) => b.box && bounds(b.box, w, h))
+  const plates = new Set(),
+    upright = new Set(),
+    tight = new Set(),
+    anchored = new Set()
+  if (lang === 'ja' && blocks.some((b) => b.flow)) {
+    const grey = new Uint8Array(w * h)
+    for (let i = 0; i < grey.length; i++)
+      grey[i] = (77 * data[i * 3] + 150 * data[i * 3 + 1] + 29 * data[i * 3 + 2]) >> 8
+    for (const [i, rect] of anchorColumns(grey, w, h, blocks, others, upright, tight)) {
+      anchored.add(i)
+      others[i] = rect
+      if (blocks[i].flow === 'horizontal' && !upright.has(i)) plates.add(i)
+    }
+  }
   const result = blocks.map((b, i) => {
     const original = others[i]
-    if (!original) return b
+    if (!original || b.fixedBox || b.solid || b.fixedFlow || b.angle) return b
+    if (plates.has(i)) return { ...b, box: normalized(original, w, h), kind: 'caption', vertical: false }
+    if (tight.has(i)) return { ...b, box: normalized(original, w, h), vertical: true }
+    if (b.kind === 'effect' || b.kind === 'display') return b
     const match = panel(data, w, h, original)
+    // Uncorroborated boxes get a one-time OCR margin only. Repeated
+    // validation must never cause a free-floating box to creep outwards.
+    if (saved && !anchored.has(i) && (!match || match.ratio > 0.998)) return b
     const gap = Math.max(3, Math.round(w * 0.006))
     let rect = original.map((n, k) => n + (k < 2 ? -gap : gap))
     let bg = '#ffffff'
@@ -257,12 +243,55 @@ export async function refineLayout(image, blocks, lang) {
       else rect = intersection(rect, box)
     }
     // Neighbouring lines sometimes share one background, e.g. two connected bubbles.
-    if (others.some((other, j) => j !== i && other && area(intersection(rect, other)) > area(other) * 0.08)) {
+    if (
+      others.some(
+        (other, j) =>
+          j !== i &&
+          other &&
+          area(intersection(rect, other)) > area(other) * (anchored.has(i) && anchored.has(j) ? 0 : 0.08)
+      )
+    ) {
       rect = original
     }
     const [l, t, r, d] = rect
     if (area(rect) < 25) return b
-    return { ...b, box: normalized(rect, w, h), bg, vertical: lang === 'ja' && d - t > (r - l) * 1.48 }
+    const box = normalized(rect, w, h)
+    if (box[2] - box[0] < 4 || box[3] - box[1] < 4) return b
+    return {
+      ...b,
+      box,
+      bg,
+      ...(upright.has(i) ? { flow: 'vertical' } : {}),
+      vertical: upright.has(i) || (b.flow ? b.flow === 'vertical' : lang === 'ja' && d - t > (r - l) * 1.04),
+    }
   })
-  return readingOrder(result)
+  // Never introduce a new collision over a user-selected region, including
+  // plates and punctuation whose physical match may be far from the estimate.
+  const fixed = blocks.filter((b) => b.box && (b.fixedFlow || b.fixedBox || b.solid || b.angle))
+  return result.map((b, i) => {
+    const initial = blocks[i]
+    if (!initial.box || !b.box || b === initial) return b
+    if (fixed.some((f) => area(intersection(f.box, b.box)) > area(intersection(f.box, initial.box))))
+      return initial
+    return b
+  })
+}
+
+export async function refineLayout(image, blocks, lang) {
+  if (!blocks.some((b) => b.box)) return blocks
+  return readingOrder(place(await sourcePixels(image), blocks, lang, false))
+}
+
+const sameBox = (a, b) => a === b || !!(a && b && a.every((v, i) => b[i] === v))
+
+// Only change coordinates that are independently confirmed by source ink
+// or a well-defined panel. The caller receives a draft in the original order.
+export async function recalibrateLayout(image, blocks, lang) {
+  if (!blocks.some((b) => b.box && !b.fixedBox && !b.solid && !b.fixedFlow)) return blocks
+  const pixels = await sourcePixels(image)
+  const proposed = place(pixels, blocks, lang, true)
+  return blocks.map((b, i) => {
+    const box = proposed[i].box
+    return sameBox(b.box, box) ? b : { ...b, box }
+  })
 }

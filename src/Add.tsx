@@ -283,11 +283,7 @@ export function Add({
             : '已加入我的收藏'
       )
       if (saved && (open || d.forBook))
-        await a.open(
-          saved,
-          upload ? 'bilingual' : undefined,
-          upload ? Number(first) || saved.total - imported + 1 : undefined
-        )
+        await a.open(saved, undefined, upload ? Number(first) || saved.total - imported + 1 : undefined)
     } catch (e) {
       if (upload && saved && !d.forBook && imported === 0)
         await api('books/' + saved.id, 'DELETE').catch(() => {})
@@ -295,7 +291,7 @@ export function Add({
         await a.refresh()
         a.show(null)
         a.notice('已导入 ' + imported + ' 页。' + errorMessage(e), 'error')
-        if (saved) await a.open(saved, 'bilingual')
+        if (saved) await a.open(saved)
       } else report(errorMessage(e))
     } finally {
       work('')

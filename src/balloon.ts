@@ -176,7 +176,6 @@ export function balloonPatch(
       const j = queue[k],
         y = Math.floor(j / w),
         x = j % w
-      if (Math.abs(lum[j] - peak) < 5) continue
       for (let yy = Math.max(y - radius, 0); yy <= Math.min(y + radius, h - 1); yy++)
         for (let xx = Math.max(x - radius, 0); xx <= Math.min(x + radius, w - 1); xx++) {
           const p = yy * w + xx
@@ -253,13 +252,86 @@ export function balloonPatch(
       }
   }
   if (!painted || painted > area * 1.08) return null
+  // JPEG ringing outside the strokes shows up on a large white balloon
+  // after zooming. Clear only almost-white pixels in the same paper island.
+  // Never traverse a dark edge or fill the rectangle surrounding a letter.
+  if (peak >= 252 && cap >= 9) {
+    const steps = Math.min(7, Math.ceil(cap * 0.25))
+    let last = 0,
+      first = 0
+    for (let y = t; y < d; y++)
+      for (let x = l; x < r; x++) {
+        const i = y * w + x
+        if (mask[i]) queue[last++] = i
+      }
+    for (let depth = 0; depth < steps && first < last; depth++) {
+      const stop = last
+      while (first < stop) {
+        const i = queue[first++],
+          x = i % w,
+          y = Math.floor(i / w)
+        for (const j of [i - w, i + w, i - 1, i + 1]) {
+          if (mask[j] || marks[j] !== 3 || lum[j] < peak - 16) continue
+          if (
+            (j === i - w && y <= t) ||
+            (j === i + w && y >= d - 1) ||
+            (j === i - 1 && x <= l) ||
+            (j === i + 1 && x >= r - 1)
+          )
+            continue
+          mask[j] = 2
+          queue[last++] = j
+        }
+      }
+    }
+  }
   const out = new Uint8ClampedArray(size * 4)
   for (let i = 0; i < size; i++)
-    if (mask[i]) {
+    if (mask[i] === 1 || (mask[i] === 2 && lum[i] !== peak)) {
       out[4 * i] = rgb[0]
       out[4 * i + 1] = rgb[1]
       out[4 * i + 2] = rgb[2]
       out[4 * i + 3] = 255
     }
-  return { data: out, kind: reversed ? 'reversed' : 'paper', coverage: painted / area }
+  // Keep only a small occupancy map for fitting the translated lines. Paper
+  // inside this balloon and the ink we actually removed may be used. Borders,
+  // neighbouring bubbles and surviving illustrations remain excluded.
+  const contour = expand ? paperContour(marks, mask, w, rect) : undefined
+  return { data: out, contour, kind: reversed ? 'reversed' : 'paper', coverage: painted / area }
+}
+
+// Summed-area table over the paper, in bubble coordinates. A cell is blocked
+// if any source pixel inside it was protected. Each subsequent fit then uses
+// four lookups per line, regardless of zoom or the original raster resolution.
+export type PaperContour = { cols: number; rows: number; blocked: Uint16Array }
+function paperContour(marks: Uint8Array, mask: Uint8Array, w: number, rect: Rect): PaperContour | undefined {
+  const [l, t, r, d] = rect
+  const cols = Math.min(r - l, 64),
+    rows = Math.min(d - t, 64)
+  if (cols < 8 || rows < 8) return
+  const stride = cols + 1
+  const blocked = new Uint16Array(stride * (rows + 1))
+  let count = 0
+  for (let y = t; y < d; y++) {
+    const offset = (1 + Math.floor(((y - t) * rows) / (d - t))) * stride + 1
+    for (let x = l; x < r; x++) {
+      const i = y * w + x
+      if (marks[i] === 3 || mask[i]) continue
+      const cell = offset + Math.floor(((x - l) * cols) / (r - l))
+      if (!blocked[cell]) {
+        blocked[cell] = 1
+        count++
+      }
+    }
+  }
+  if (count < 2 || count > cols * rows * 0.46) return
+  for (let y = 1; y <= rows; y++) {
+    let sum = 0
+    for (let x = 1; x <= cols; x++) {
+      const k = y * stride + x
+      sum += blocked[k]
+      blocked[k] = blocked[k - stride] + sum
+    }
+  }
+  return { cols, rows, blocked }
 }

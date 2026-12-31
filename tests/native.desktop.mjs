@@ -123,7 +123,7 @@ test('桌面端首次启动、模型选择、桥接、退出与重启，采用�
   await callDesktop('open', { id: book.id, page: 1 })
   await expect(win.locator('.ink-zh')).toHaveCount(4)
   await expect(win.locator('.ink-zh').nth(1)).toContainText('那怎么办')
-  await button('对照').click()
+  await button('校对译文').click()
   await expect(win.locator('.tx-blocks')).toBeVisible()
   await quit()
   await assert.rejects(fs.access(bridge))

@@ -24,7 +24,7 @@
 
 ## Download
 
-**[MangaBabel 1.1.1][release]** includes *Night Mail*, a one-page story you can edit offline without an API key. The interface is currently in **Simplified Chinese**. This guide includes the labels you'll see on screen.
+**[MangaBabel 1.3.0][release]** includes *Night Mail*, a one-page story you can edit offline without an API key. The interface is currently in **Simplified Chinese**. This guide includes the labels you'll see on screen.
 
 | Platform | Download |
 | :--- | :--- |
@@ -47,7 +47,7 @@ The Apple silicon build ran on a Mac natively and the Intel build ran through Ro
 
 The last ferry has left. “Now what?” asks the penguin. Try giving the courier a different reply.
 
-1. Find **夜邮** (*Night Mail*) on the home screen. Click **对照校译** to see the original page alongside four editable Chinese lines.
+1. Find **夜邮** (*Night Mail*) on the home screen. Click **校对译文** to see the original page alongside four editable Chinese lines.
 2. In the right pane, change line 3 to `还好我们有翅膀！` (“Lucky we have wings!”). Click **保存校对** to save.
 3. Press <kbd>3</kbd> to see the line in its bubble, <kbd>1</kbd> to view the original, and <kbd>2</kbd> to return to the editor.
 
@@ -58,9 +58,9 @@ The last ferry has left. “Now what?” asks the penguin. Try giving the courie
 <details>
 <summary><strong>What if the text is cramped or covers the drawing?</strong></summary>
 
-MangaBabel fits the type and line breaks to the bubble. It uses LXGW WenKai for Chinese dialogue, supports vertical text in tall bubbles and can put white lettering on a dark background. Edits are stored separately from the original page.
+MangaBabel estimates the size, weight, spacing and direction of the original type. Illustrated sound effects can keep their artwork with small translated notes alongside. Edits are stored separately from the original page.
 
-In **对照** (Compare), click a line number to find its bubble, move the box or insert a line break. Use **横 / 竖** for horizontal or vertical text. Automatic cleanup can leave marks on complex screentones. Adjust the box or click the swatch to cycle through black, white and automatic backgrounds.
+In **校对译文** (Edit), click a line number to find its bubble, move the box or insert a line break. Use **横 / 竖** for horizontal or vertical text. Automatic cleanup can leave marks on complex screentones. Adjust the box or click the swatch to cycle through black, white and automatic backgrounds.
 
 [How lettering and cleanup work](docs/artwork.md#对白字形与排版)
 
@@ -69,7 +69,7 @@ In **对照** (Compare), click a line number to find its bubble, move the box or
 <details>
 <summary><strong>How do I ask a model for a more natural reading?</strong></summary>
 
-[Connect a model](#connect-a-model), then choose **对照 → 润色本页** (Polish this page). Pick the lines to revisit and click **生成建议** (Generate suggestions). In this example, a local Qwen 4 model revises a deliberately literal draft. Only the last two suggestions are selected.
+[Connect a model](#connect-a-model), then choose **校对译文 → 润色本页** (Polish this page). Pick the lines to revisit and click **生成建议** (Generate suggestions). In this example, a local Qwen 4 model revises a deliberately literal draft. Only the last two suggestions are selected.
 
 <p align="center"><img src="docs/readme/suggestions.webp" width="574" alt="The review dialog shows three proposed edits. The suggestion for line 3 changes a literal translation to 还好我们有翅膀。"></p>
 
@@ -81,11 +81,11 @@ Click **采用** (Apply) to update the draft, review the lettering, then click *
 
 1. **Add a title.** Click **添加漫画**. Paste a [MANGA Plus chapter](https://mangaplus.shueisha.co.jp/viewer/1031311) or title URL, a Shonen Jump+ episode link or a series RSS feed. You can also drop PNG, JPEG, WebP, CBZ or ZIP files into the app.
 2. **Choose a language.** [Connect a model](#connect-a-model), then choose from [52 target languages and regional variants](server/languages.mjs) on the home screen.
-3. **Try one page.** Select **对照 → 翻译本页** (Translate page) or use **框选补译** to draw a box around one bubble. Check the translation and save recurring names in **术语库** (Glossary).
+3. **Try one page.** Select **翻译本页** (Translate page) or use **框选补译** to draw a box around one bubble. Check the translation and save recurring names in **术语库** (Glossary).
 4. **Translate a chapter.** Click **翻译整话** to translate the remaining pages in your target language. Use **翻译中心** to track, stop or resume a job.
 5. **Export your work.** Open the reader’s **⋯** menu to export translated or bilingual Markdown, print the translation or save a PDF.
 
-When translations overlap, **对照** highlights the line numbers. Click **定位** (Locate) to jump between the boxes, move or redraw one, then click **保存校对**. Check small text, handwriting and patterned backgrounds against the original.
+When translations overlap, **校对译文** highlights the line numbers. Click **定位** (Locate) to jump between the boxes, move or redraw one, then click **保存校对**. Check small text, handwriting and patterned backgrounds against the original.
 
 MangaBabel remembers your model, target language, tone, reading mode and place in the book. Each target has its own drafts and glossary. Switch back to a language to pick up your edits. Queued jobs keep the settings they started with.
 
@@ -98,9 +98,19 @@ Official readers open in an isolated guest session. Access depends on the publis
 
 </details>
 
+## Read across chapters
+
+Add chapters from the same title in order. The reader shows translations on the page. Hold Space for a quick look at the original.
+
+- **⋯ → 作品记忆** (Story memory) shows scene notes, names, forms of address and the pages they came from. Confirm, ignore or undo a choice for future translations. Existing pages keep their wording.
+- **⋯ → 校准本页位置** (Recalibrate) checks automatic boxes against the original lettering on your device. Review the changes before saving. Manually placed boxes stay fixed.
+- For chapter jobs with a single DeepSeek model, the confirmation dialog explains the cost of up to one extra text call per flagged page. Missing lines take priority over checking numbers, names and negation. A failed review keeps a complete first draft. An incomplete result stops the job and preserves completed pages.
+
+Character notes depend on model output. Cross-chapter context requires a matching series, platform, language pair and provider endpoint with numbered chapters. Later chapters are excluded when translating earlier pages. Check speaker guesses carefully during flashbacks or off-panel dialogue.
+
 ## Connect a model
 
-Click **配置翻译模型** at the bottom left. Choose a provider, model, target language and tone. Click **保存偏好** (Save preferences).
+Click **配置翻译模型** at the bottom left. Choose a provider, model and target language. Click **保存偏好** (Save preferences).
 
 - **DeepSeek API** — Select **云端翻译 → DeepSeek** and enter your API key. The app suggests `deepseek-flash`. Load the model list or enter an ID available to your account. [Check image input support](https://api-docs.deepseek.com/guides/vision/)
 - **Other cloud providers** — Presets include OpenAI, OpenRouter and Alibaba Cloud Model Studio. For Model Studio, choose the Beijing or international endpoint and use the matching API key.
@@ -139,14 +149,14 @@ Adding books, calling the translator and changing saved preferences each have th
 
 ## Data and privacy
 
-- **On your device** — The library, pages, drafts and glossary live in a local SQLite database. Accessing publisher covers, catalogs and online readers requires a network connection.
-- **Shared with a model** — Cloud translation sends selected images, text and relevant terms directly to your provider. Select a bubble to limit the image area sent.
+- **On your device** — The library, pages, drafts, story memory and glossary live in a local SQLite database. Accessing publisher covers, catalogs and online readers requires a network connection.
+- **Shared with a model** — Cloud translation sends selected images, text, terms and prior scene and character notes for this series directly to your provider. A chapter job can include up to three lines from the preceding page of that job. Select a bubble to limit the image area sent.
 - **API keys** — A key lasts for the current session by default. On supported systems, **记住密钥** (Remember key) saves it separately using [Electron safeStorage](https://www.electronjs.org/docs/latest/api/safe-storage). Library backups and DSH tools exclude API keys.
 
 <details>
 <summary><strong>How do I move my library to another computer?</strong></summary>
 
-1. On the original computer, choose **使用帮助 → 完整备份** (Full backup). Keep the SQLite file private. It contains pages, drafts, terms, bookmarks, notes and model settings. JSON export is for working with text only.
+1. On the original computer, choose **使用帮助 → 完整备份** (Full backup). Keep the SQLite file private. It contains pages, drafts, story memory, terms, bookmarks, notes and model settings. JSON export is for working with text only.
 2. Fully quit MangaBabel on the new computer. Move any existing `library` folder out of the data directory and keep it as a backup.
 3. Create a new `library` folder in the data directory. Copy your backup into it as `library.sqlite`. Restart the app and re-enter your keys as needed.
 
@@ -179,13 +189,13 @@ Manga and trademarks belong to their respective owners. Follow source site terms
 
 <p align="center"><a href="#readme">↑ Back to top</a></p>
 
-[release]: https://github.com/qianhaoq/MangaBabel/releases/tag/v1.1.1
-[mac-arm]: https://github.com/qianhaoq/MangaBabel/releases/download/v1.1.1/MangaBabel-1.1.1-mac-arm64.dmg
-[mac-intel]: https://github.com/qianhaoq/MangaBabel/releases/download/v1.1.1/MangaBabel-1.1.1-mac-x64.dmg
-[win-setup]: https://github.com/qianhaoq/MangaBabel/releases/download/v1.1.1/MangaBabel-1.1.1-win-x64-setup.exe
-[win-zip]: https://github.com/qianhaoq/MangaBabel/releases/download/v1.1.1/MangaBabel-1.1.1-win-x64.zip
-[linux]: https://github.com/qianhaoq/MangaBabel/releases/download/v1.1.1/MangaBabel-1.1.1-linux-x64.tar.gz
-[checksums]: https://github.com/qianhaoq/MangaBabel/releases/download/v1.1.1/SHA256SUMS.txt
-[dsh]: https://github.com/qianhaoq/MangaBabel/releases/download/v1.1.1/dsh-mangababel-1.0.0.tgz
+[release]: https://github.com/qianhaoq/MangaBabel/releases/tag/v1.3.0
+[mac-arm]: https://github.com/qianhaoq/MangaBabel/releases/download/v1.3.0/MangaBabel-1.3.0-mac-arm64.dmg
+[mac-intel]: https://github.com/qianhaoq/MangaBabel/releases/download/v1.3.0/MangaBabel-1.3.0-mac-x64.dmg
+[win-setup]: https://github.com/qianhaoq/MangaBabel/releases/download/v1.3.0/MangaBabel-1.3.0-win-x64-setup.exe
+[win-zip]: https://github.com/qianhaoq/MangaBabel/releases/download/v1.3.0/MangaBabel-1.3.0-win-x64.zip
+[linux]: https://github.com/qianhaoq/MangaBabel/releases/download/v1.3.0/MangaBabel-1.3.0-linux-x64.tar.gz
+[checksums]: https://github.com/qianhaoq/MangaBabel/releases/download/v1.3.0/SHA256SUMS.txt
+[dsh]: https://github.com/qianhaoq/MangaBabel/releases/download/v1.3.0/dsh-mangababel-1.0.0.tgz
 [harness]: https://github.com/deepseek-ai/deepseek-harness
 [issues]: https://github.com/qianhaoq/MangaBabel/issues

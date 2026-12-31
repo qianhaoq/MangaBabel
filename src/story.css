@@ -1,0 +1,108 @@
+.scene-summary {
+  background: rgba(80, 100, 93, 0.065);
+  border: 1px solid rgba(80, 100, 93, 0.13);
+  padding: 15px 17px;
+  border-radius: 10px;
+}
+.scene-summary b,
+.story-who,
+.memory-item strong,
+.story-risk {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.scene-summary p {
+  font-size: 14px;
+  line-height: 1.7;
+  margin: 7px 0;
+}
+.memory-list {
+  border-top: 1px solid #deded6;
+}
+.memory-list summary {
+  cursor: pointer;
+  font-size: 14px;
+  font-weight: 600;
+  padding: 13px 0;
+}
+.memory-list summary span {
+  margin-left: 5px;
+  color: #666e6a;
+  font-variant-numeric: tabular-nums;
+}
+.memory-item {
+  border-top: 1px dashed #dddcd5;
+  padding: 12px 0;
+  overflow-wrap: anywhere;
+}
+.story-line,
+.story-edit {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.story-line > div {
+  flex: 1;
+  min-width: 0;
+}
+.story-who {
+  color: #43645c;
+  font-size: 13px;
+  margin: 0 0 5px;
+}
+.memory-item strong {
+  font-weight: 600;
+  font-size: 15px;
+}
+.memory-item.ignored strong {
+  color: #777;
+  text-decoration: line-through;
+}
+.story-edit {
+  flex-wrap: wrap;
+  margin-top: 10px;
+}
+.story-edit input,
+.story-edit span {
+  min-width: 0;
+  flex: 1;
+}
+.story-edit input {
+  min-width: 120px;
+  border: 1px solid #cdd0c9;
+  border-radius: 7px;
+  padding: 6px 10px;
+}
+.story-risk {
+  color: #a53a29;
+  margin-top: 10px;
+  font-weight: 600;
+  font-size: 13px;
+}
+.story-note,
+.story-dialog small {
+  font-size: 12.5px;
+  color: #676b65;
+  line-height: 1.65;
+}
+.story-dialog small {
+  display: block;
+  margin-top: 4px;
+}
+p.story-note {
+  margin: 13px 0;
+}
+.story-dialog .dialog-foot {
+  border-top: 1px solid #deded6;
+  padding-top: 15px;
+}
+.story-dialog .memory-list:last-of-type {
+  margin-bottom: 12px;
+}
+.speaker-hint {
+  font-size: 12px;
+  color: #606e68;
+  padding: 6px 0 1px;
+  overflow-wrap: anywhere;
+}

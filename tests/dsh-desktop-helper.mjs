@@ -62,7 +62,8 @@ export async function startDesktopProbe(executablePath) {
       verifyAfterRestart: async () => {
         await win.getByText('翻译中心', { exact: true }).first().click()
         await win.locator('.job-btns button').filter({ hasText: '切到法语' }).click()
-        await expect(win.locator('.tx-blocks')).toBeVisible({ timeout })
+        await expect(win.locator('.ink-zh').first()).toBeVisible({ timeout })
+        await expect(win.locator('.translations')).toHaveCount(0, { timeout })
         assert.equal((await state()).settings.target, 'fr')
         await app.close()
         app = null

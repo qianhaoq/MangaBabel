@@ -1,6 +1,6 @@
 import http from 'node:http'
 import { once } from 'node:events'
-export async function mockProvider({ polish } = {}) {
+export async function mockProvider({ polish, models, translate } = {}) {
   const calls = []
   let slow
   const server = http.createServer(async (req, res) => {
@@ -13,7 +13,7 @@ export async function mockProvider({ polish } = {}) {
     calls.push({ path: req.url, authorization: req.headers.authorization, image, model: body.model, prompt })
     res.setHeader('Content-Type', 'application/json')
     if (req.url.endsWith('/models'))
-      return res.end(JSON.stringify({ data: [{ id: 'mock-vision' }, { id: 'mock-writer' }] }))
+      return res.end(JSON.stringify({ data: models || [{ id: 'mock-vision' }, { id: 'mock-writer' }] }))
     if (body.model === 'fail') {
       res.statusCode = 401
       return res.end(JSON.stringify({ error: 'private response' }))
@@ -33,7 +33,9 @@ export async function mockProvider({ polish } = {}) {
     const blocks =
       polish && samples
         ? polish(JSON.parse(samples))
-        : [{ text: 'GOOD MORNING!', zh, box: [40, 40, 300, 300] }]
+        : translate
+          ? translate(prompt, image)
+          : [{ text: 'GOOD MORNING!', zh, box: [40, 40, 300, 300] }]
     const content = JSON.stringify({ blocks })
     res.end(JSON.stringify({ choices: [{ message: { content }, finish_reason: 'stop' }] }))
   })

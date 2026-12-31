@@ -54,7 +54,19 @@ export type Block = {
   box: Box | null
   bg?: string
   vertical?: boolean
+  flow?: 'vertical' | 'horizontal'
+  angle?: number
+  heading?: string
+  lines?: number
+  kind?: 'dialogue' | 'caption' | 'display' | 'effect' | 'logo'
+  face?: 'gothic' | 'mincho' | 'hand'
+  bold?: boolean
   fixedFlow?: boolean
+  speaker?: string
+  listener?: string
+  address?: string
+  renderedAddress?: string
+  voice?: string
   fixedBox?: boolean
   solid?: boolean
 }

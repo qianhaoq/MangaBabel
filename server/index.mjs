@@ -1,4 +1,7 @@
 import http from 'node:http'
+import { memoryAt, chooseMemory } from './memory.mjs'
+import { recalibrateLayout } from './geometry.mjs'
+import { normalizeBlocks } from './translate.mjs'
 import os from 'node:os'
 import { backup, DatabaseSync } from 'node:sqlite'
 import fs from 'node:fs'
@@ -16,7 +19,7 @@ import {
   config,
   engineChoices,
   saveCredential,
-  listModels,
+  modelCatalog,
   vaultAvailable,
   vaultWarning,
   useVault,
@@ -96,7 +99,10 @@ export async function startServer({ desktopToken, vault, openBook, notify } = {}
     if (action === 'GET health') return ok({ app: 'mangababel', version: 1, pid: process.pid })
     if (action === 'GET state') return ok(state())
     if (action === 'PUT bridge') return ok(await bridge.configure(await body(req)))
-    if (action === 'POST models') return ok({ models: await listModels(await body(req)) })
+    if (action === 'POST models') {
+      const entries = await modelCatalog(await body(req))
+      return ok({ models: entries.map((e) => e.id), entries })
+    }
     if (action === 'GET status') return ok(await localStatus())
     if (action === 'GET publisher-cover') return photo(await publisherCover(id))
     if (action === 'POST cover') return ok({ cover: await store.storeCover(await body(req, true)) })
@@ -124,6 +130,28 @@ export async function startServer({ desktopToken, vault, openBook, notify } = {}
         check(!inUse(id), '请先等待整话翻译结束。', 409)
         const page = await store.addImage(id, await body(req, true), { idx: n ? Number(n) : undefined })
         return ok({ page, book: store.book(id) })
+      }
+      if (sub === 'memory' || sub === 'calibrate') {
+        const cfg = store.settings()
+        check(Number.isSafeInteger(idx) && idx > 0, '无效页码')
+        const page = store.pageInfo(id, idx, cfg.target)
+        check(page, '请先加载本页。', 404)
+        if (sub === 'memory' && method === 'GET') return ok(memoryAt(store.db, b, idx, cfg, true))
+        const input = await body(req)
+        check(
+          input.target === cfg.target && input.version === page.version,
+          '译文或语言已变化，请刷新。',
+          409
+        )
+        if (sub === 'memory' && method === 'PUT') {
+          check(page.translatedAt, '请先翻译当前页面。')
+          return ok(chooseMemory(store.db, b, idx, cfg, input))
+        }
+        if (sub === 'calibrate' && method === 'POST') {
+          const lines = normalizeBlocks(input.blocks)
+          const out = await recalibrateLayout(store.imageBytes(id, idx), lines, b.lang)
+          return ok({ boxes: out.map((b) => b.box) })
+        }
       }
       if (sub === 'pages' && method === 'POST') {
         const page = await ensurePage(id, idx)

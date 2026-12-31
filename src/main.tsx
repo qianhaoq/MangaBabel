@@ -233,7 +233,16 @@ function App() {
   const translate: Actions['translate'] = async (b, mode, page = 1, box, replace = false) => {
     if (!state) return
     const start = async () => {
-      const j = await api<Job>('books/' + b.id + '/translate', 'POST', { mode, page, box })
+      const j = await api<Job>('books/' + b.id + '/translate', 'POST', {
+        mode,
+        page,
+        box,
+        proof:
+          mode === 'chapter' &&
+          (state.settings.provider === 'deepseek' ||
+            (state.settings.provider === 'custom' && /^deepseek[-/]/i.test(state.settings.model))) &&
+          !state.settings.visionModel,
+      })
       set((s) => (s ? { ...s, jobs: [j, ...s.jobs] } : s))
       return j
     }
@@ -265,7 +274,15 @@ function App() {
                 state.settings.visionModel +
                 ' 识别，再由翻译模型处理文本。两次调用都可能产生费用。'
               : '页面会发送至所选服务，可能产生费用。'
-            : '在本机处理。'),
+            : '在本机处理。') +
+          (cloud ? '会带上同一服务中本作已读场景、人物和称呼摘要。' : '') +
+          (cloud && mode === 'chapter' ? '连续翻译时附上本次任务前一页末尾的最多三条对白。' : '') +
+          (mode === 'chapter' &&
+          (state.settings.provider === 'deepseek' ||
+            (state.settings.provider === 'custom' && /^deepseek[-/]/i.test(state.settings.model))) &&
+          !state.settings.visionModel
+            ? '有疑问的页面最多追加一次文本校对，按服务商计费。'
+            : ''),
         confirm: mode === 'chapter' ? '开始翻译' : '重新翻译',
         action: async () => {
           await start()

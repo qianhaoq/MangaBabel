@@ -145,7 +145,7 @@ export function Glossary({ state: s, actions: a }: Props) {
           </table>
         </div>
       ) : (
-        <Empty title={q ? '没有匹配的术语' : '暂无术语'}>可从漫画对照栏直接添加，也可以手动录入。</Empty>
+        <Empty title={q ? '没有匹配的术语' : '暂无术语'}>可从校对栏直接添加，也可以手动录入。</Empty>
       )}
     </section>
   )
@@ -314,7 +314,7 @@ export function Tasks({ state: s, actions: a }: Props) {
                 await a.refresh()
                 a.notice('目标语言已切换为' + s.languages[target])
               }
-              await a.open(b, 'bilingual', j.page)
+              await a.open(b, 'chinese', j.page)
             } catch (e) {
               a.notice(errorMessage(e), 'error')
             }

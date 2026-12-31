@@ -1,9 +1,11 @@
-import { balloonPatch } from './balloon.ts'
+import { samplePrint, type PrintSample } from './printSample.ts'
+import { outlinedPatch } from './outline.ts'
+import { balloonPatch, type PaperContour } from './balloon.ts'
 
 // Make a temporary transparent patch for the source lettering. The original
 // image and the editor coordinates are deliberately kept separate from it.
 export type Relief = 'paper' | 'tone' | 'reversed' | 'plain'
-export type Patch = { data: Uint8ClampedArray; kind: Relief; coverage: number }
+export type Patch = { contour?: PaperContour; data: Uint8ClampedArray; kind: Relief; coverage: number }
 type Rect = [number, number, number, number]
 function quantile(hist: Uint32Array, q: number) {
   let k = hist.reduce((a, v) => a + v, 0) * q
@@ -23,7 +25,8 @@ export function restorePaper(
   h: number,
   rect: Rect,
   pageWidth: number,
-  expand = false
+  expand = false,
+  columns = 0
 ): Patch {
   const count = w * h
   const [l, t, r, d] = rect
@@ -41,6 +44,15 @@ export function restorePaper(
       if (x >= l && x < r && y >= t && y < d) inside[y0]++
       else if (!expand || (x >= l - sample && x < r + sample && y >= t - sample && y < d + sample)) edge[y0]++
     }
+  // White keylines can sit halfway across a pale face or a white sleeve.
+  // In that case a majority-white crop still has substantial texture both
+  // inside the lettering and along its boundary. Confirm the rim itself
+  // before treating it as artwork instead of filling it as balloon paper.
+  const mixedArt = quantile(inside, 0.36) < 239 && quantile(edge, 0.28) < 239
+  if (columns && expand && (quantile(inside, 0.54) < 239 || mixedArt)) {
+    const outlined = outlinedPatch(data, lum, w, h, rect, columns)
+    if (outlined) return outlined
+  }
   const balloon = balloonPatch(data, lum, inside, w, h, rect, pageWidth, expand)
   if (balloon) return balloon
   const mid = quantile(inside, 0.6),
@@ -229,7 +241,16 @@ export function restorePaper(
   return { data: out, kind, coverage: painted / (iw * ih) }
 }
 
-export function drawPatch(canvas: HTMLCanvasElement, image: HTMLImageElement, rect: Rect, expand = true) {
+export function drawPatch(
+  canvas: HTMLCanvasElement,
+  image: HTMLImageElement,
+  rect: Rect,
+  expand = true,
+  vertical = false,
+  measure?: (sample: PrintSample | undefined, contour?: PaperContour) => void,
+  columns = 0,
+  angle = 0
+) {
   const scale = Math.min(1, 1610 / image.naturalWidth, 2650 / image.naturalHeight)
   const pageWidth = Math.ceil(image.naturalWidth * scale),
     pageHeight = Math.ceil(image.naturalHeight * scale)
@@ -255,9 +276,25 @@ export function drawPatch(canvas: HTMLCanvasElement, image: HTMLImageElement, re
   })
   ctx.fillStyle = '#fff'
   ctx.fillRect(0, 0, w, h)
+  // Analyse angled lettering in its own writing direction. Rotate the
+  // transparent result back about the exact same point on the source page.
+  const cx = (l + r) / 2 - x,
+    cy = (t + b) / 2 - y
+  canvas.style.transformOrigin = (cx * 100) / w + '% ' + (cy * 100) / h + '%'
+  canvas.style.rotate = angle ? angle + 'deg' : ''
+  if (angle) {
+    ctx.translate(cx, cy)
+    ctx.rotate((-angle * Math.PI) / 180)
+    ctx.translate(-cx, -cy)
+  }
   ctx.drawImage(image, -x, -y, pageWidth, pageHeight)
   const pixels = ctx.getImageData(0, 0, w, h)
-  const result = restorePaper(pixels.data, w, h, [l - x, t - y, r - x, b - y], pageWidth, expand)
+  const result = restorePaper(pixels.data, w, h, [l - x, t - y, r - x, b - y], pageWidth, expand, columns)
+  if (measure)
+    measure(
+      samplePrint(pixels.data, result, w, [l - x, t - y, r - x, b - y], pageWidth, vertical),
+      result.contour
+    )
   pixels.data.set(result.data)
   ctx.putImageData(pixels, 0, 0)
   return result.kind

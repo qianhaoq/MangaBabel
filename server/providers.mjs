@@ -45,7 +45,7 @@ export const settingsDefault = {
   provider: process.env.MANGABABEL_LOCAL === '1' ? 'local' : 'deepseek',
   model: process.env.MANGABABEL_LOCAL === '1' ? 'qwen4' : 'deepseek-flash',
   target: defaultTarget,
-  tone: 'natural',
+  tone: 'literal',
   sfx: false,
   review: true,
   visionModel: '',
@@ -99,7 +99,7 @@ export function config(input = {}) {
     target: targetCode(input.target),
     visionModel: visionModel === model ? '' : visionModel,
     ...(provider === 'custom' ? { endpoint } : {}),
-    tone: ['natural', 'literal', 'lively'].includes(input.tone) ? input.tone : 'natural',
+    tone: ['natural', 'literal', 'lively'].includes(input.tone) ? input.tone : settingsDefault.tone,
     sfx: !!input.sfx,
     review: input.review !== false,
   }
@@ -212,6 +212,10 @@ export function apiError(status, vision = false) {
 }
 
 export async function listModels(input) {
+  return (await modelCatalog(input)).map((entry) => entry.id)
+}
+
+export async function modelCatalog(input) {
   const cfg = config({ ...input, model: input.model || 'placeholder' })
   check(cfg.provider !== 'local', '请通过 Ollama 查看本机模型。')
   const url = endpointFor(cfg).replace(/\/chat\/completions$/, '/models')
@@ -225,13 +229,23 @@ export async function listModels(input) {
     })
     if (!r.ok) throw apiError(r.status)
     const reply = await r.json()
-    const models = Array.isArray(reply?.data)
-      ? reply.data
-          .map((m) => m?.id)
-          .filter((id) => typeof id === 'string' && id.length <= 200 && !id.includes(' '))
-      : []
-    check(models.length, '接口未提供模型列表，可直接填写模型 ID。', 502)
-    return [...new Set(models)].slice(0, 1000)
+    const models = new Map()
+    for (const entry of Array.isArray(reply?.data) ? reply.data : []) {
+      if (!entry || typeof entry.id !== 'string') continue
+      const id = entry.id
+      try {
+        if (modelName(id) !== id || models.has(id)) continue
+      } catch {
+        continue
+      }
+      const inputs = entry.input_modalities || entry.architecture?.input_modalities
+      const vision = Array.isArray(inputs) && inputs.length ? inputs.includes('image') : null
+      const name = typeof entry.name === 'string' && !/sk-/i.test(entry.name) ? line(entry.name, 90) : ''
+      models.set(id, { id, name, vision })
+      if (models.size === 1000) break
+    }
+    check(models.size, '接口没有返回可选模型，请选择「手动输入模型 ID」。', 502)
+    return [...models.values()]
   } catch (e) {
     if (e instanceof AppError) throw e
     throw new AppError('无法读取模型列表，请检查地址或手动填写模型 ID。', 502)

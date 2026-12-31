@@ -2,25 +2,32 @@ import { useEffect, useState, useRef } from 'react'
 import { createPortal } from 'react-dom'
 import { Printer } from 'lucide-react'
 import { api, errorMessage, type Actions, type Book, type Page } from './model'
-import { InkText } from './InkText'
+import { InkText, useLettering } from './InkText'
 import { Dialog, Spinner } from './ui'
 
 type Sheet = Pick<Page, 'idx' | 'blocks' | 'height' | 'width' | 'version' | 'target'>
 
 function PrintPage({ id, page }: { id: string; page: Sheet }) {
   const aspect = page.height / page.width
+  const paper = useRef<HTMLDivElement>(null)
+  const src = '/api/books/' + id + '/images/' + page.idx + '?v=' + page.version
+  const { lettering, notes } = useLettering(paper, page.blocks, page.target, aspect, src)
   const width = Math.floor((Math.min(197, 284 / aspect) * 96) / 25.4),
     height = Math.round(width * aspect)
   return (
     <section className="print-sheet">
-      <div className="paper" style={{ width, height }}>
-        <img
-          className="page-img"
-          alt={'第 ' + page.idx + ' 页'}
-          src={'/api/books/' + id + '/images/' + page.idx + '?v=' + page.version}
-        />
-        {page.blocks.map((b) => (
-          <InkText target={page.target} key={b.id} line={b} width={width} height={height} aspect={aspect} />
+      <div className="paper" ref={paper} style={{ width, height }}>
+        <img className="page-img" alt={'第 ' + page.idx + ' 页'} src={src} />
+        {lettering.map((b) => (
+          <InkText
+            note={notes.get(b.id)}
+            target={page.target}
+            key={b.id}
+            line={b}
+            width={width}
+            height={height}
+            aspect={aspect}
+          />
         ))}
       </div>
     </section>
@@ -135,7 +142,7 @@ export function PrintDialog({ book: b, actions: a }: { book: Book; actions: Acti
                   ? '这个范围没有已翻译的页面。'
                   : '只打印已译页面，保留嵌字位置。在系统打印窗口选择“存储为 PDF”即可离线阅读。'}
             </p>
-            {!!skipped && <p>{skipped} 条译文没有嵌字位置，可在对照视图中框定。</p>}
+            {!!skipped && <p>{skipped} 条译文没有嵌字位置，可在校对译文时框定。</p>}
           </div>
         ) : (
           !warning && <Spinner />

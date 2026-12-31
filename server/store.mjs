@@ -1,3 +1,4 @@
+import { initMemory, saveObservation, forgetChangedEvidence } from './memory.mjs'
 import { DatabaseSync } from 'node:sqlite'
 import { mkdirSync, chmodSync, readFileSync } from 'node:fs'
 import path from 'node:path'
@@ -380,7 +381,7 @@ export async function addImage(id, bytes, { idx, source = 'file' } = {}) {
     return pageInfo(id, n)
   })
 }
-export function saveBlocks(id, idx, blocks, engine, version, target = activeTarget()) {
+export function saveBlocks(id, idx, blocks, engine, version, target = activeTarget(), observation) {
   target = targetCode(target)
   const data = normalizeBlocks(blocks)
   check(Number.isInteger(version), '缺少版本信息，请刷新页面')
@@ -396,6 +397,9 @@ export function saveBlocks(id, idx, blocks, engine, version, target = activeTarg
      VALUES(?,?,?,?,?,?,?) ON CONFLICT(book,idx,target) DO UPDATE SET
      blocks=excluded.blocks,engine=excluded.engine,translatedAt=excluded.translatedAt,version=excluded.version`
     ).run(id, idx, target, JSON.stringify(data), line(engine), Date.now(), version + 1)
+    if (observation)
+      saveObservation(db, rawBook(id), idx, observation.cfg, observation.story, data, observation.terms)
+    else forgetChangedEvidence(db, id, idx, target, data, p.blocks)
     return pageInfo(id, idx, target)
   })
 }
@@ -465,6 +469,7 @@ if (!getPref('multilingual-v1', false))
  `)
     putPref('multilingual-v1', true)
   })
+initMemory(db)
 if (!getPref('initialized', false))
   transaction(() => {
     if (process.env.MANGABABEL_EMPTY !== '1') {

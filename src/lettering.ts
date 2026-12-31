@@ -1,3 +1,4 @@
+import type { PrintSample } from './printSample'
 import type { Block, Box } from './model'
 
 // Work in thousandths of the page width. Zooming and printing must not move a
@@ -40,7 +41,9 @@ export function isVertical(b: Block, target: string, aspect: number) {
   if (b.fixedFlow) return !!b.vertical
   if (!b.box || !fitsCjk(target, b.zh)) return false
   const [l, t, r, d] = b.box
+  if (b.flow) return b.flow === 'vertical'
   if (b.vertical) return true
+  if (/[ぁ-ヿ]/u.test(b.text || '') && !b.zh.includes('\n') && (d - t) * aspect > (r - l) * 1.02) return true
   return (
     (d - t) * aspect > (r - l) * (b.zh.length <= 6 ? 1.08 : 1.7) &&
     !/[A-Za-z]{3,}/.test(b.zh) &&
@@ -89,7 +92,7 @@ function tokens(raw: string, cjk: boolean, vertical: boolean): Item[] {
   // and familiar verb endings with the word that precedes them.
   if (cjk)
     for (const m of raw.matchAll(
-      /(?:第?[〇一二三四五六七八九十百千万几两d]+[个把条只位本张场话章节秒分钟页册次种天年月日遍句倍击颗块段名口点声步岁剑])|(?:这|那|哪|每)[个把条只位本张场种股段样么些里时次天句话]|[怎这那]么办|一下[子去来]?|[上下起过回出进][去来]|[谁你我他她它自]们|自己|[的得地][人事话]|[小有到]时候/gu
+      /(?:第?[〇一二三四五六七八九十百千万几两\d]+[个把条只位本张场话章节秒分钟页册次种天年月日遍句倍击颗块段名口点声步岁剑])|(?:这|那|哪|每)[个把条只位本张场种股段样么些里时次天句话]|[怎这那]么办|一下[子去来]?|[上下起过回出进][去来]|[谁你我他她它自]们|自己|[的得地][人事话]|[小有到]时候|[\p{Script=Han}]{2}[率]/gu
     )) {
       for (let i = 1; i < m[0].length; i++) linked.add(m.index + i)
     }
@@ -103,10 +106,19 @@ function tokens(raw: string, cjk: boolean, vertical: boolean): Item[] {
   for (let i = 0; i < glyphs.length; i++) {
     let g = glyphs[i]
     if ((g === '…' || g === '—') && g === glyphs[i + 1]) g += glyphs[++i]
+    // In vertical print a short number or a pair of emphasis marks shares
+    // one square. Keep both the line breaker and CSS on that same advance.
+    const number =
+      vertical &&
+      /^[0-9]$/.test(g) &&
+      !/[0-9]/.test(glyphs[i - 1] || '') &&
+      (!/[0-9]/.test(glyphs[i + 1] || '') || !/[0-9]/.test(glyphs[i + 2] || ''))
+    const emphasis = vertical && /^[!?！？]$/.test(g) && /^[!?！？]$/.test(glyphs[i + 1] || '')
+    if (emphasis || (number && /[0-9]/.test(glyphs[i + 1] || ''))) g += glyphs[++i]
     end += g.length
     const after = glyphs[i + 1] || ''
     const pause = g === '……'
-    const size = pause ? 1.42 : g === '——' ? 2 : advance(g, cjk, vertical)
+    const size = number || emphasis ? 1 : pause ? 1.42 : g === '——' ? 2 : advance(g, cjk, vertical)
     let penalty = 0
     if (open.test(g) || close.test(after) || /^\s$/.test(after)) penalty = 130
     else if (end === g.length && /^[…—]/u.test(g)) penalty = 90
@@ -144,7 +156,8 @@ function balance(
   depth: number,
   sizeCap: number,
   cjk: boolean,
-  leading: number
+  leading: number,
+  expected = 0
 ) {
   const n = items.length
   const gap = cjk ? 0.012 : 0
@@ -176,7 +189,7 @@ function balance(
     return { lines, size: Math.min(sizeCap, length / longest, depth / (lines.length * leading)), score: 0 }
   }
   const ideal = Math.sqrt((full * depth) / (length * leading))
-  const count = Math.min(n, Math.max(3, Math.ceil(ideal * 1.65 + 2)))
+  const count = Math.min(n, Math.max(3, expected, Math.ceil(ideal * 1.65 + 2)))
   for (let rows = 1; rows <= count; rows++) {
     const target = full / rows
     const heightLimit = depth / (rows * leading - 0.13)
@@ -238,13 +251,14 @@ function balance(
       Math.pow(size / sizeCap, 0.83) * 100 -
       Math.max(-2, prev[n] / rows) * 2.35 -
       Math.abs(rows - ideal) * 0.7 -
+      (expected ? Math.min(2, Math.abs(rows - expected)) * 11 : 0) -
       rows * 1.18
     if (score > result.score) Object.assign(result, { lines, size, score })
   }
   return result
 }
 
-export function typeset(b: Block, target: string, box: Box, aspect: number) {
+export function typeset(b: Block, target: string, box: Box, aspect: number, sample?: PrintSample) {
   const vertical = isVertical(b, target, aspect)
   const cjk = fitsCjk(target, b.zh)
   const w = box[2] - box[0],
@@ -252,22 +266,348 @@ export function typeset(b: Block, target: string, box: Box, aspect: number) {
   const text = b.zh.trim()
   const shout = /[!！]{1,}|[⁉‼]/u.test(text) && text.length < 24
   const normal = (cjk ? (text.length < 5 ? 33 : text.length < 12 ? 29 : 26) : 23) * (shout ? 1.1 : 1)
-  // Let a short cry fill a large burst. Normal dialogue keeps its regular size.
-  const cap = cjk && shout && text.length <= 6 ? clamp(Math.min(w, h) * 0.245, normal, 62) : normal
-  const leading = cjk ? 1.19 : 1.14
-  const length = (vertical ? h : w) * 0.957,
-    depth = (vertical ? w : h) * 0.966
+  const verticalPrint = vertical && cjk
+  const japanese = verticalPrint && (b.flow === 'vertical' || /[ぁ-ヿ]/u.test(b.text || ''))
+  const matched = japanese || (cjk && (!!b.flow || (!!sample && sample.lines >= 2 && !b.fixedFlow)))
+  const physical =
+    matched &&
+    sample &&
+    (!b.lines || Math.abs(sample.lines - b.lines) <= 1) &&
+    (!b.lines || sample.em <= ((vertical ? w : h) / b.lines) * 1.22)
+      ? sample
+      : undefined
+  const desired = matched ? physical?.lines || b.lines || 0 : 0
+  const graphic = b.kind === 'effect' || b.kind === 'display'
+  const leading = matched ? clamp((physical?.lead || 1.34) * 0.95, 1.15, 1.43) : cjk ? 1.19 : 1.14
+  const inset = matched && !graphic ? 0.921 : 0.957
+  const length = (vertical ? h : w) * inset,
+    depth = (vertical ? w : h) * (matched ? 0.93 : 0.966)
+  const normalCap = cjk && shout && text.length <= 6 ? clamp(Math.min(w, h) * 0.245, normal, 62) : normal
+  const estimate = desired
+    ? depth / (desired * leading - 0.12)
+    : Math.sqrt((w * h) / (Math.max(2, text.length) * 1.44))
+  // The width of the printed ink is a little less than one ideograph's
+  // advance. Fit the translation to that size, shrinking only when needed.
+  const printed = physical ? physical.em * 1.08 : estimate
+  const cap = matched
+    ? clamp(
+        printed,
+        physical ? Math.min(18, normalCap) : Math.min(normalCap, estimate) * 0.85,
+        graphic ? 52 : b.bold ? 116 : 86
+      )
+    : normalCap
+  const header =
+    verticalPrint &&
+    !b.fixedFlow &&
+    !graphic &&
+    (b.heading && text.startsWith(b.heading)
+      ? b.heading + (text.slice(b.heading.length).match(/^[，。：；！？、]+/u)?.[0] || '')
+      : !text.includes('\n') && physical && physical.heading > 1
+        ? text.match(/^[^、。！？，：；…]{2,10}(?:[，。：；]|(?=\s))/u)?.[0] || ''
+        : '')
+  const emphasized = header && text.length > header.length + 2 ? header : ''
+  const headerRatio = emphasized ? Math.max(1.15, physical?.heading || 1.2) : 1
+  const headerDepth = emphasized ? cap * headerRatio * leading : 0
   const paragraphs = text
+    .slice(emphasized.length)
     .split(/\r?\n/)
     .map((line) => line.trim())
     .filter(Boolean)
-  if (!text) return { lines: [], size: 0, leading, cjk, vertical, shout }
+  if (!text) return { lines: [], size: 0, leading, cjk, vertical, shout, headerRatio: 1, emphasized: '' }
   // Preserve manual line breaks. Extra wrapping of a single long line is
   // allowed, but no two user lines are merged.
   const parts = paragraphs.map((p) =>
-    balance(tokens(p, cjk, vertical), length, depth / paragraphs.length, cap, cjk, leading)
+    balance(
+      tokens(p, cjk, vertical),
+      length,
+      (depth - Math.min(headerDepth, depth * 0.42)) / paragraphs.length,
+      cap,
+      cjk,
+      leading,
+      paragraphs.length === 1 ? Math.max(0, desired - Number(!!emphasized)) : 0
+    )
   )
   const lines = parts.flatMap((p) => p.lines)
-  const size = Math.min(...parts.map((p) => p.size), depth / (lines.length * leading - 0.13))
-  return { lines, size, leading, cjk, vertical, shout }
+  const headingUnits =
+    split(emphasized).reduce((n, g) => n + (/\s/u.test(g) ? 0.36 : 1), 0) - tail(emphasized)
+  const headingLimit = emphasized ? length / (headingUnits * headerRatio) : Infinity
+  const size = Math.min(
+    headingLimit,
+    ...parts.map((p) => p.size),
+    depth / ((lines.length + (emphasized ? headerRatio : 0)) * leading - 0.13)
+  )
+  if (emphasized) lines.unshift(emphasized)
+  return { lines, size, leading, cjk, vertical, shout, headerRatio, emphasized }
+}
+
+// A text detector sometimes assigns a single paper balloon to both halves
+// of an exchange. Reserve disjoint space for the two deliveries without
+// changing the stored OCR, order or any manually positioned region.
+export function separateDeliveries(blocks: Block[]) {
+  const result = blocks.slice()
+  const adjustable = (b: Block) =>
+    b.box &&
+    b.zh.trim() &&
+    !b.angle &&
+    !b.fixedBox &&
+    !b.solid &&
+    b.kind !== 'display' &&
+    b.kind !== 'effect' &&
+    b.kind !== 'logo' &&
+    b.text?.trim() !== b.zh.trim()
+  for (let i = 0; i < result.length; i++) {
+    if (!adjustable(result[i])) continue
+    for (let j = i + 1; j < result.length; j++) {
+      if (!adjustable(result[j])) continue
+      const a = result[i].box!,
+        b = result[j].box!
+      const dx = Math.min(a[2], b[2]) - Math.max(a[0], b[0])
+      const dy = Math.min(a[3], b[3]) - Math.max(a[1], b[1])
+      if (
+        dx < 2 ||
+        dy < 2 ||
+        dx * dy < 0.1 * Math.min((a[2] - a[0]) * (a[3] - a[1]), (b[2] - b[0]) * (b[3] - b[1]))
+      )
+        continue
+      // Split along the axis that retains the most of the two regions.
+      const x = dx / (a[2] - a[0] + b[2] - b[0])
+      const y = dy / (a[3] - a[1] + b[3] - b[1])
+      const vertical = result[i].flow === 'vertical' && result[j].flow === 'vertical'
+      const axis = x <= y * (vertical ? 1.15 : 0.9) ? 0 : 1
+      const u = axis + 2
+      const reverse =
+        a[axis] + a[u] > b[axis] + b[u] || (a[axis] + a[u] === b[axis] + b[u] && vertical && axis === 0)
+      const left = reverse ? j : i,
+        right = reverse ? i : j
+      const first: Box = [...result[left].box!],
+        second: Box = [...result[right].box!]
+      const lenA = first[u] - first[axis],
+        lenB = second[u] - second[axis]
+      const cut = first[axis] + ((second[u] - first[axis]) * lenA) / (lenA + lenB)
+      if (cut < first[axis] + lenA * 0.42 || cut > second[u] - lenB * 0.42) continue
+      first[u] = Math.min(first[u], cut)
+      second[axis] = Math.max(second[axis], cut)
+      result[left] = { ...result[left], box: first }
+      result[right] = { ...result[right], box: second }
+    }
+  }
+  return result
+}
+
+// A model can call a piece of hand lettering "dialogue". On detailed art,
+// an inaccurate rectangle would erase part of the drawing, then leave half
+// the original word behind. Check the actual backing before erasing.
+export function hasArtBackdrop(pixels: Uint8ClampedArray, block?: Block, aspect = 1) {
+  let paper = 0,
+    dark = 0,
+    colour = 0
+  const n = pixels.length / 4
+  if (n < 24) return false
+  for (let i = 0; i < pixels.length; i += 4) {
+    const r = pixels[i],
+      g = pixels[i + 1],
+      b = pixels[i + 2],
+      sum = r + g + b
+    if (sum > 705) paper++
+    if (sum < 84) dark++
+    if (Math.max(r, g, b) - Math.min(r, g, b) > 28) colour++
+  }
+  // Very broad one-column marks are often a misread piece of a figure
+  // behind lettering. Check the estimated square advances, too.
+  let uncertain = false
+  if (block?.box && block.face === 'hand' && block.flow === 'vertical' && block.lines === 1) {
+    const [l, t, r, d] = block.box
+    const glyphs = block.text.match(/[\p{Script=Han}\p{Script=Katakana}\p{Script=Hiragana}]/gu)?.length || 0
+    uncertain = glyphs * (r - l) > (d - t) * aspect * 3.2
+  }
+  return paper < n * (uncertain ? 0.67 : 0.5) && (dark < n * 0.8 || colour > n * 0.08)
+}
+
+// Lettering drawn directly into the art should not be erased as if it were
+// black text on paper. Keep the brushwork, place a translation along its edge
+// and avoid other translated text. All geometry stays in page coordinates.
+export function graphicNotes(
+  blocks: Block[],
+  target: string,
+  aspect: number,
+  placement?: (source: Box, candidate: Box) => number
+) {
+  const result = new Map<string, Box>()
+  const attached = (b: Block) => !b.fixedBox && !b.solid && (b.kind === 'effect' || b.kind === 'display')
+  const occupied = blocks.flatMap((b) => (b.box && !attached(b) ? [b.box] : []))
+  const drawings = blocks.flatMap((b) => (b.box && attached(b) ? [b.box] : []))
+  const overlap = (a: Box, b: Box) =>
+    Math.max(0, Math.min(a[2], b[2]) - Math.max(a[0], b[0])) *
+    Math.max(0, Math.min(a[3], b[3]) - Math.max(a[1], b[1]))
+  for (const b of blocks) {
+    if (!b.box || !attached(b) || !b.zh.trim()) continue
+    const [l, t, r, d] = b.box
+    const norm = (s: string) => s.normalize('NFKC').replace(/\s/g, '')
+    if (norm(b.zh) === norm(b.text)) continue
+    const vertical = isVertical(b, target, aspect)
+    const count = split(b.zh).length
+    const em = clamp(0.29 * Math.min(r - l, (d - t) * aspect), 26, 39)
+    const lineLength = vertical ? (d - t) * aspect : r - l
+    const lines = clamp(Math.ceil((count * em) / Math.max(lineLength, 175)), 1, 3)
+    const along = clamp(
+      Math.ceil(count / lines) * em * 1.1,
+      em * 1.3,
+      Math.max(200, Math.min(410, lineLength))
+    )
+    const depth = em * 1.3 * lines
+    const w = Math.min(984, vertical ? depth : along),
+      h = Math.min(988, (vertical ? along : depth) / aspect)
+    const x = (l + r - w) / 2,
+      y = (t + d - h) / 2
+    const sides = [
+        [l - w - 6, y],
+        [r + 6, y],
+      ],
+      ends = [
+        [x, d + 4],
+        [x, t - h - 4],
+      ]
+    // Try sliding along the drawing too. The centre of each side may be
+    // occupied while its corners still have space for a short translation.
+    const offsets = vertical ? [...sides, ...ends] : [...ends, ...sides]
+    offsets.push(
+      ...sides.flatMap(([u]) => [
+        [u, t],
+        [u, d - h],
+      ]),
+      ...ends.flatMap(([, v]) => [
+        [l, v],
+        [r - w, v],
+      ])
+    )
+    let best: Box = b.box,
+      lowest = Infinity
+    for (const [i, [u, v]] of offsets.entries()) {
+      const a = clamp(u, 8, 992 - w),
+        p = clamp(v, 6, 994 - h)
+      const option: Box = [a, p, a + w, p + h]
+      const penalty = (set: Box[]) =>
+        set.reduce((x, k) => x + overlap(k, option) / Math.min(w * h, (k[2] - k[0]) * (k[3] - k[1])), 0)
+      const cost =
+        penalty(occupied) * 400 +
+        penalty(drawings) * 45 +
+        Math.hypot(a - u, (p - v) * aspect) * 0.15 +
+        i * 2 +
+        (placement?.(b.box, option) || 0)
+      if (cost < lowest) {
+        lowest = cost
+        best = option
+      }
+    }
+    occupied.push(best)
+    result.set(b.id, best)
+  }
+  return result
+}
+
+// Prefer a quiet patch in the same panel. Look for a long dark rule with
+// a light edge between a drawing and a proposed label. A face or text can
+// have sharp edges too, but usually not along a continuous straight line.
+export function notePlacement({ width, height, data }: Pick<ImageData, 'width' | 'height' | 'data'>) {
+  const lum = new Uint8Array(width * height)
+  for (let i = 0; i < lum.length; i++) lum[i] = data[i * 4 + 1]
+  const px = (b: Box) => b.map((v, i) => Math.round((v * (i % 2 ? height : width)) / 1000))
+  const rule = (p: number, step: number, across: number) => {
+    if (lum[p] > 66) return false
+    for (const sign of [-1, 1]) {
+      let hits = 0
+      for (let j = -24; j <= 24; j += 3) {
+        const i = p + j * across
+        if (lum[i] <= 80 && lum[i + sign * step * 4] > 235) hits++
+      }
+      if (hits >= 15) return true
+    }
+    return false
+  }
+  return (source: Box, candidate: Box) => {
+    const [l, t, r, b] = px(candidate)
+    const [x, y, u, v] = px(source)
+    const cx = Math.round((l + r) / 2),
+      cy = Math.round((t + b) / 2)
+    const mx = Math.round((x + u) / 2),
+      my = Math.round((y + v) / 2)
+    let crossing = false
+    for (let j = Math.max(4, Math.min(t, my)); j <= Math.min(height - 5, Math.max(b, my)); j++)
+      if (cx > 24 && cx < width - 24 && rule(j * width + cx, width, 1)) {
+        crossing = true
+        break
+      }
+    for (let i = Math.max(4, Math.min(l, mx)); i <= Math.min(width - 5, Math.max(r, mx)); i++)
+      if (cy > 24 && cy < height - 24 && rule(cy * width + i, 1, width)) {
+        crossing = true
+        break
+      }
+    let detail = 0,
+      n = 0
+    for (let j = t; j < b; j += 3)
+      for (let i = l; i < r; i += 3) {
+        const k = j * width + i
+        if (Math.abs(lum[k] - lum[k + 1]) + Math.abs(lum[k] - lum[k + width]) > 66) detail++
+        n++
+      }
+    return (crossing ? 70 : 0) + (detail / Math.max(n, 1)) * 35
+  }
+}
+
+// The actual font may differ from the planned one. These rectangles come from
+// the rendered lines, measured relative to the centre of the unscaled stack.
+// Try preserving type size and moving the stack in free paper before shrinking.
+// A poor mask must not drive the text down to unreadable sizes.
+export function fitPaper(
+  contour: import('./balloon').PaperContour,
+  lines: Box[],
+  width: number,
+  height: number,
+  stackWidth: number,
+  stackHeight: number,
+  scale: number,
+  baseline: number
+) {
+  const { cols, rows, blocked } = contour
+  const stride = cols + 1
+  const px = cols / width,
+    py = rows / height
+  const assess = (factor: number, x: number, y: number) => {
+    let total = 0,
+      outside = 0
+    for (const line of lines) {
+      const l = clamp(Math.floor((width / 2 + x + line[0] * factor) * px), 0, cols)
+      const t = clamp(Math.floor((height / 2 + y + line[1] * factor) * py), 0, rows)
+      const r = clamp(Math.ceil((width / 2 + x + line[2] * factor) * px), l, cols)
+      const b = clamp(Math.ceil((height / 2 + y + line[3] * factor) * py), t, rows)
+      total += (r - l) * (b - t)
+      outside +=
+        blocked[b * stride + r] - blocked[b * stride + l] - blocked[t * stride + r] + blocked[t * stride + l]
+    }
+    return outside / Math.max(1, total)
+  }
+  const initial = assess(scale, 0, baseline)
+  let best = { scale, x: 0, y: baseline, blocked: initial }
+  if (!initial || lines.length > 24) return best
+  let cost = initial * 40
+  for (const factor of [1, 0.97, 0.94, 0.9, 0.86, 0.82]) {
+    const shrink = 1 - factor
+    if (shrink > cost) break
+    const s = scale * factor
+    const roomX = Math.min(width * 0.14, Math.max(0, (width - stackWidth * s) * 0.5))
+    const roomY = Math.min(height * 0.14, Math.max(0, (height - stackHeight * s) * 0.5))
+    for (const x of [0, -roomX / 2, roomX / 2, -roomX, roomX]) {
+      for (const y of [baseline, 0, -roomY / 2, roomY / 2, -roomY, roomY]) {
+        const motion = 0.32 * (Math.abs(x / width) + Math.abs((y - baseline) / height))
+        if (shrink + motion >= cost) continue
+        const ratio = assess(s, x, y)
+        const score = ratio * 40 + shrink + motion
+        if (score < cost) {
+          best = { scale: s, x, y, blocked: ratio }
+          cost = score
+        }
+      }
+    }
+  }
+  return best
 }
