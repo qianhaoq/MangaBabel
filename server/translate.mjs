@@ -235,7 +235,15 @@ function addedEnglish(draft, revision, glossary) {
   )
   return (revision.match(/[a-zA-Z]{3,}/g) || []).some((word) => /[a-z]/.test(word) && !kept.has(word))
 }
-async function reviewPage(lines, cfg, terms, previous, signal, book) {
+// A first pass and its review may both copy a lowercase word from the
+// original. Retry only these lines, respecting names and Latin spellings.
+function mixedWord({ text, zh }, terms = []) {
+  if (!/\p{Script=Han}/u.test(zh) || /[A-Z@]/.test(zh)) return false
+  const words = zh.match(/[a-z]+/g)
+  if (!words || !words.every((word) => word.length >= 3 && text.toLowerCase().includes(word))) return false
+  return !terms.some((t) => /[a-z]/i.test(t.target) && text.toLowerCase().includes(t.source.toLowerCase()))
+}
+async function reviewPage(lines, cfg, terms, previous, signal, book, chineseOnly = false) {
   // Only the selected local model performs this second pass. Never generate an
   // extra cloud request or discard OCR locations if the refinement fails.
   const tone = voiceNote(cfg)
@@ -253,6 +261,7 @@ async function reviewPage(lines, cfg, terms, previous, signal, book) {
     cfg.target +
     '）。历史字段名 zh 始终表示目标语言的译文。' +
     tone +
+    (chineseOnly ? '改正译文里残留的英文单词，普通名词按语境译成自然的中文，其他内容和语气保持不变。' : '') +
     (book.lang === 'ja' && cfg.target.startsWith('zh')
       ? '留意日语平假名的断词、谐音和儿童发音。片假名人名按读音译出，不能用其他角色名替代，译文不能夹带日文假名。注意汉字词在中文里的惯用说法，不要直接照搬。'
       : '') +
@@ -292,7 +301,7 @@ async function reviewPage(lines, cfg, terms, previous, signal, book) {
                 type: 'object',
                 properties: {
                   id: { type: 'integer', minimum: 1, maximum: input.length },
-                  zh: { type: 'string' },
+                  zh: { type: 'string', ...(chineseOnly ? { pattern: '^[^a-zA-Z]+$' } : {}) },
                 },
                 required: ['id', 'zh'],
                 additionalProperties: false,
@@ -327,6 +336,7 @@ async function reviewPage(lines, cfg, terms, previous, signal, book) {
       const t = plain(byId.get(i + 1), 1600).replace(/\s*\n\s*/g, cjk(cfg.target) ? '' : ' ')
       if (
         !t ||
+        (chineseOnly && /[a-z]/i.test(t)) ||
         t.length > Math.max(line.zh.length * 2, 48) ||
         (cfg.target.startsWith('zh') && !/\p{Script=Han}/u.test(t))
       )
@@ -601,7 +611,17 @@ export async function runModel({
       if (!selection && book.lang === 'ja') blocks = await checkSmallPrint(image, blocks, cfg, signal)
       blocks = await reviewPage(blocks, cfg, terms, previous, signal, book)
     }
-    if (book.lang === 'en' && cfg.target.startsWith('zh')) blocks = blocks.map(localizeShout)
+    if (book.lang === 'en' && cfg.target.startsWith('zh')) {
+      blocks = blocks.map(localizeShout)
+      if (local && cfg.review) {
+        const mixed = blocks.filter((b) => mixedWord(b, terms))
+        if (mixed.length) {
+          const repaired = await reviewPage(mixed, cfg, terms, [], signal, book, true)
+          const replace = new Map(mixed.map((b, i) => [b, repaired[i]]))
+          blocks = blocks.map((b) => replace.get(b) || b)
+        }
+      }
+    }
     if (!cjk(cfg.target)) for (const b of blocks) b.vertical = false
   }
   return blocks

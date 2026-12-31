@@ -16,6 +16,7 @@ export const presets = {
     ['Rubber Boy', '橡胶小子'],
     ['rubber-spined', '软骨头'],
     ['that pup', '那小子'],
+    ['Mountain Ape', '山猴子'],
     ['King of the Pirates', '海贼王'],
     ['Pirate King', '海贼王'],
   ],

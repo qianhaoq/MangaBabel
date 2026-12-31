@@ -351,3 +351,48 @@ test('英文长元音落在中文喊声末尾时换成停顿，普通缩写和�
     ['为什么——？！', '我们是 AAAA！']
   )
 })
+
+test('只让本机单独校对夹带普通英文的行，保留指定拼写、缩写和初译位置', async (t) => {
+  const blocks = [
+    { text: 'Pick an apple!', zh: '摘一个 apple！', box: [725, 150, 875, 285] },
+    { text: 'Take the metro.', zh: '坐 metro。', box: [405, 145, 538, 282] },
+    { text: 'Where is the GPS?', zh: 'GPS 在哪？', box: [131, 154, 275, 289] },
+  ]
+  const strict = []
+  let correction = '摘个苹果！'
+  const calls = localReply(t, (type, payload) => {
+    if (type === 'image') return { blocks }
+    if (payload.format.properties.lines.items.properties.zh.pattern) {
+      strict.push(payload)
+      return { lines: [{ id: 1, zh: correction }] }
+    }
+    return { lines: blocks.map((b, i) => ({ id: i + 1, zh: b.zh })) }
+  })
+  const run = () =>
+    runModel({
+      book: plusBook,
+      image: panel,
+      settings: offline,
+      terms: [{ source: 'metro', target: 'metro' }],
+    })
+  const out = await run()
+  assert.deepEqual(calls, ['image', 'review', 'review'])
+  assert.equal(strict[0].messages[0].images, undefined)
+  assert.equal(strict[0].format.properties.lines.maxItems, 1)
+  assert.match(strict[0].messages[0].content, /Pick an apple/)
+  assert.doesNotMatch(strict[0].messages[0].content, /Take the metro|Where is the GPS/)
+  assert.deepEqual(
+    out.map((b) => b.zh),
+    [correction, '坐 metro。', 'GPS 在哪？']
+  )
+  correction = '一个 apple！'
+  const fallback = await run()
+  assert.deepEqual(
+    fallback.map((b) => b.zh),
+    blocks.map((b) => b.zh)
+  )
+  assert.deepEqual(
+    fallback.map((b) => b.box),
+    out.map((b) => b.box)
+  )
+})
