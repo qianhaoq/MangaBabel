@@ -152,7 +152,10 @@ test('在原图阅读器核对、忽略和撤销作品记忆，只有生效的�
   assert.deepEqual(hints[1].称呼, [relation])
   assert.deepEqual(hints[1].已确认, [relation])
   assert.deepEqual(hints[1].姓名, [['星野', '星野']])
-  assert.deepEqual(hints[1].最近场景, [scene])
+  // The ignored translation also occurs inside the free-form scene note.
+  // Do not reintroduce it through a second field.
+  assert.deepEqual(hints[1].最近场景, [])
+  assert.ok(!JSON.stringify(hints[1]).includes('朝仓'))
   await expect(overlays).toContainText('前辈')
   await option('作品记忆')
   await expect(story.locator('.scene-summary small')).toContainText('本页参考了 1 页')
