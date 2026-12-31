@@ -94,7 +94,7 @@ function Switch({
   )
 }
 const install =
-  'dsh plugin --profile web add https://github.com/qianhaoq/MangaBabel/releases/download/v1.0.0/dsh-mangababel-1.0.0.tgz'
+  'dsh plugin --profile web add https://github.com/qianhaoq/MangaBabel/releases/download/v1.1.1/dsh-mangababel-1.0.0.tgz'
 function DshPanel({ state: s, actions: a }: Props) {
   const [busy, setBusy] = useState(false),
     [copied, copy] = useState(false)
@@ -532,7 +532,7 @@ export function SettingsModal({ state: s, actions: a, status, tab }: Props) {
               {local && (
                 <Switch
                   label="本机二次校对"
-                  hint="结合前页上下文复核，耗时更长。"
+                  hint="检查漏框和合并的对白，结合前页润色。耗时更长。"
                   value={cfg.review !== false}
                   onChange={(review) => modify({ review })}
                 />

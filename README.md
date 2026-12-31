@@ -24,7 +24,7 @@
 
 ## 下载
 
-**[漫画塔 1.1.0][release]** 自带原创短篇《夜邮》，无需 API Key 就能离线试读和改稿。
+**[漫画塔 1.1.1][release]** 自带原创短篇《夜邮》，无需 API Key 就能离线试读和改稿。
 
 | 系统 | 选择安装包 |
 | :--- | :--- |
@@ -85,6 +85,8 @@ Apple 芯片版已在 Mac 上实机运行，Intel 版通过 Rosetta 测试。Win
 4. **翻译整话**　自动跳过当前语言已有译文的页面。可在 **翻译中心** 查看进度、停止和续译。
 5. **导出译稿**　打开阅读器右上角的 **⋯**，导出单语或双语 Markdown，也可以打印译文或存为 PDF。
 
+如果两个译文框明显重叠，**对照** 会标出编号。点 **定位** 切换到对应的框，拖动它或重新框定位置，再点 **保存校对**。密集小字、手写字和特殊底纹仍建议对照原图检查。
+
 漫画塔会记住模型、目标语言、翻译风格、阅读模式和进度。各语言的译稿与术语分开保存，切换回来就能接着改。已提交的任务沿用原设置。
 
 <details>
@@ -104,6 +106,8 @@ Apple 芯片版已在 Mac 上实机运行，Intel 版通过 Rosetta 测试。Win
 - **其他云端服务**　内置 OpenAI、OpenRouter 和阿里云百炼。百炼可选北京或国际站，请使用对应站点的密钥和模型 ID。
 - **自定义 API**　填写兼容 OpenAI Chat Completions 的 HTTPS 基础地址或完整 `/chat/completions` 地址。仅本机回环地址可用 HTTP。服务没有 `/models` 接口时，手动输入模型 ID。
 - **本机 Ollama**　在 **本地翻译** 选择已安装的视觉模型。默认模型名为 `qwen4`，服务地址为 `127.0.0.1:11434`。模型权重需自行安装。
+
+启用 **本机二次校对** 后，整页翻译会检查漏掉或合并的对白框，必要时用同一个本地模型放大复核，再结合前页上下文润色。它会增加本机处理时间。云端翻译不会调用这一步。
 
 云端服务按你的账户计费。测试连接也可能收费，识图和翻译分两步时可能产生两次费用。
 
@@ -175,13 +179,13 @@ npm run desktop
 
 <p align="center"><a href="#readme">↑ 回到顶部</a></p>
 
-[release]: https://github.com/qianhaoq/MangaBabel/releases/tag/v1.1.0
-[mac-arm]: https://github.com/qianhaoq/MangaBabel/releases/download/v1.1.0/MangaBabel-1.1.0-mac-arm64.dmg
-[mac-intel]: https://github.com/qianhaoq/MangaBabel/releases/download/v1.1.0/MangaBabel-1.1.0-mac-x64.dmg
-[win-setup]: https://github.com/qianhaoq/MangaBabel/releases/download/v1.1.0/MangaBabel-1.1.0-win-x64-setup.exe
-[win-zip]: https://github.com/qianhaoq/MangaBabel/releases/download/v1.1.0/MangaBabel-1.1.0-win-x64.zip
-[linux]: https://github.com/qianhaoq/MangaBabel/releases/download/v1.1.0/MangaBabel-1.1.0-linux-x64.tar.gz
-[checksums]: https://github.com/qianhaoq/MangaBabel/releases/download/v1.1.0/SHA256SUMS.txt
-[dsh]: https://github.com/qianhaoq/MangaBabel/releases/download/v1.1.0/dsh-mangababel-1.0.0.tgz
+[release]: https://github.com/qianhaoq/MangaBabel/releases/tag/v1.1.1
+[mac-arm]: https://github.com/qianhaoq/MangaBabel/releases/download/v1.1.1/MangaBabel-1.1.1-mac-arm64.dmg
+[mac-intel]: https://github.com/qianhaoq/MangaBabel/releases/download/v1.1.1/MangaBabel-1.1.1-mac-x64.dmg
+[win-setup]: https://github.com/qianhaoq/MangaBabel/releases/download/v1.1.1/MangaBabel-1.1.1-win-x64-setup.exe
+[win-zip]: https://github.com/qianhaoq/MangaBabel/releases/download/v1.1.1/MangaBabel-1.1.1-win-x64.zip
+[linux]: https://github.com/qianhaoq/MangaBabel/releases/download/v1.1.1/MangaBabel-1.1.1-linux-x64.tar.gz
+[checksums]: https://github.com/qianhaoq/MangaBabel/releases/download/v1.1.1/SHA256SUMS.txt
+[dsh]: https://github.com/qianhaoq/MangaBabel/releases/download/v1.1.1/dsh-mangababel-1.0.0.tgz
 [harness]: https://github.com/deepseek-ai/deepseek-harness
 [issues]: https://github.com/qianhaoq/MangaBabel/issues

@@ -24,7 +24,7 @@
 
 ## Download
 
-**[MangaBabel 1.1.0][release]** includes *Night Mail*, a one-page story you can edit offline without an API key. The interface is currently in **Simplified Chinese**. This guide includes the labels you'll see on screen.
+**[MangaBabel 1.1.1][release]** includes *Night Mail*, a one-page story you can edit offline without an API key. The interface is currently in **Simplified Chinese**. This guide includes the labels you'll see on screen.
 
 | Platform | Download |
 | :--- | :--- |
@@ -85,6 +85,8 @@ Click **采用** (Apply) to update the draft, review the lettering, then click *
 4. **Translate a chapter.** Click **翻译整话** to translate the remaining pages in your target language. Use **翻译中心** to track, stop or resume a job.
 5. **Export your work.** Open the reader’s **⋯** menu to export translated or bilingual Markdown, print the translation or save a PDF.
 
+When translations overlap, **对照** highlights the line numbers. Click **定位** (Locate) to jump between the boxes, move or redraw one, then click **保存校对**. Check small text, handwriting and patterned backgrounds against the original.
+
 MangaBabel remembers your model, target language, tone, reading mode and place in the book. Each target has its own drafts and glossary. Switch back to a language to pick up your edits. Queued jobs keep the settings they started with.
 
 <details>
@@ -104,6 +106,8 @@ Click **配置翻译模型** at the bottom left. Choose a provider, model, targe
 - **Other cloud providers** — Presets include OpenAI, OpenRouter and Alibaba Cloud Model Studio. For Model Studio, choose the Beijing or international endpoint and use the matching API key.
 - **Custom API** — Enter an OpenAI-compatible Chat Completions base URL or the full `/chat/completions` URL. HTTPS is required except on loopback. Enter the model ID manually if the service lacks a `/models` endpoint.
 - **Local Ollama** — Under **本地翻译**, select an installed vision model. The app defaults to `qwen4` at `127.0.0.1:11434`. Install model weights separately.
+
+With **本机二次校对** (Local review) on, MangaBabel checks for skipped or merged bubbles during full-page translation. When needed, the same local model rereads enlarged crops before polishing the dialogue with context from the previous page. This takes extra time on your device. Cloud translation skips this step.
 
 Your provider may charge for cloud requests, including connection tests. Separate vision and translation steps can incur two charges.
 
@@ -175,13 +179,13 @@ Manga and trademarks belong to their respective owners. Follow source site terms
 
 <p align="center"><a href="#readme">↑ Back to top</a></p>
 
-[release]: https://github.com/qianhaoq/MangaBabel/releases/tag/v1.1.0
-[mac-arm]: https://github.com/qianhaoq/MangaBabel/releases/download/v1.1.0/MangaBabel-1.1.0-mac-arm64.dmg
-[mac-intel]: https://github.com/qianhaoq/MangaBabel/releases/download/v1.1.0/MangaBabel-1.1.0-mac-x64.dmg
-[win-setup]: https://github.com/qianhaoq/MangaBabel/releases/download/v1.1.0/MangaBabel-1.1.0-win-x64-setup.exe
-[win-zip]: https://github.com/qianhaoq/MangaBabel/releases/download/v1.1.0/MangaBabel-1.1.0-win-x64.zip
-[linux]: https://github.com/qianhaoq/MangaBabel/releases/download/v1.1.0/MangaBabel-1.1.0-linux-x64.tar.gz
-[checksums]: https://github.com/qianhaoq/MangaBabel/releases/download/v1.1.0/SHA256SUMS.txt
-[dsh]: https://github.com/qianhaoq/MangaBabel/releases/download/v1.1.0/dsh-mangababel-1.0.0.tgz
+[release]: https://github.com/qianhaoq/MangaBabel/releases/tag/v1.1.1
+[mac-arm]: https://github.com/qianhaoq/MangaBabel/releases/download/v1.1.1/MangaBabel-1.1.1-mac-arm64.dmg
+[mac-intel]: https://github.com/qianhaoq/MangaBabel/releases/download/v1.1.1/MangaBabel-1.1.1-mac-x64.dmg
+[win-setup]: https://github.com/qianhaoq/MangaBabel/releases/download/v1.1.1/MangaBabel-1.1.1-win-x64-setup.exe
+[win-zip]: https://github.com/qianhaoq/MangaBabel/releases/download/v1.1.1/MangaBabel-1.1.1-win-x64.zip
+[linux]: https://github.com/qianhaoq/MangaBabel/releases/download/v1.1.1/MangaBabel-1.1.1-linux-x64.tar.gz
+[checksums]: https://github.com/qianhaoq/MangaBabel/releases/download/v1.1.1/SHA256SUMS.txt
+[dsh]: https://github.com/qianhaoq/MangaBabel/releases/download/v1.1.1/dsh-mangababel-1.0.0.tgz
 [harness]: https://github.com/deepseek-ai/deepseek-harness
 [issues]: https://github.com/qianhaoq/MangaBabel/issues
