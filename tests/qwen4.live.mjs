@@ -1,9 +1,10 @@
-// Optional local smoke test. Creates two original speech balloons in memory.
+// Optional local smoke test. Creates original speech balloons in memory.
 // No cloud keys, browser profile, external manga site, or personal library.
 import assert from 'node:assert/strict'
 import { chromium } from 'playwright-core'
 import { startWorkspace } from './server-helper.mjs'
 import { pause } from '../server/common.mjs'
+import { recoverCaptions } from '../server/recover.mjs'
 
 const server = await startWorkspace()
 const api = server.request
@@ -60,6 +61,18 @@ try {
     process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : { channel: 'chrome' }
   )
   const page = await browser.newPage({ viewport: { width: 650, height: 820 } })
+  await page.setContent(
+    '<!doctype html><style>body{background:#aaa;margin:0}div{position:absolute;left:230px;top:110px;width:190px;height:110px;background:white;color:black;display:grid;place-content:center;text-align:center;font:600 18px/1.2 sans-serif}div+div{top:320px;background:black;color:white}</style><div>LAST<br>TRAIN</div><div>WAIT<br>FOR ME!</div>'
+  )
+  const two = await page.screenshot({ type: 'png' })
+  const joined = [{ text: 'Last train... Wait for me!', zh: '末班车……等等我！', box: [335, 100, 673, 550] }]
+  const recovered = await recoverCaptions(two, joined, cfg, 'en')
+  assert.deepEqual(
+    recovered.map((b) => b.text.toLowerCase().replace(/[^a-z]/g, '')),
+    ['lasttrain', 'waitforme']
+  )
+  assert.ok(recovered[0].box[3] < recovered[1].box[1] && recovered.every((b) => /\p{Script=Han}/u.test(b.zh)))
+  console.log('本机视觉复核已将合并的白底、黑底对白重新分开。')
   const first = await sample(page, 'HURRY UP!\nTHE TRAIN IS\nLEAVING!', 'en')
   const second = await sample(page, '待って！\nまだ間に合うよ！', 'ja')
   const en = await api('books', 'POST', { title: '日出站台', lang: 'en' })

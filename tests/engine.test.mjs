@@ -273,8 +273,37 @@ test('同样的阅读提示在画格内或手选区域保留，手选位置不�
   const [selected] = await run(box)
   assert.equal(selected.fixedBox, true)
   assert.deepEqual(selected.box, box)
+  assert.deepEqual(await run(), [])
+  line.box = [861, 31, 929, 67]
+  assert.deepEqual(await run(), [])
+  line.box = [403, 31, 498, 67]
+  assert.equal((await run())[0].text, line.text)
   line.box = [140, 255, 280, 368]
   assert.equal((await run())[0].text, line.text)
+})
+
+test('中文润色不会新夹入普通英文单词，保留缩写、指定拼写和其他目标语言', async (t) => {
+  const blocks = [
+    { text: 'One ticket', zh: '一张票', box: [760, 205, 888, 333] },
+    { text: 'My GPS', zh: '导航', box: [420, 223, 546, 326] },
+    { text: 'Hi Rui!', zh: '你好！', box: [54, 221, 183, 301] },
+  ]
+  const sentences = ['一张 ticket。', '我的 GPS。', '嗨，Rui！']
+  localReply(t, (type) =>
+    type === 'review' ? { lines: sentences.map((zh, i) => ({ id: i + 1, zh })) } : { blocks }
+  )
+  const run = async (target) =>
+    (
+      await runModel({
+        book: plusBook,
+        image: panel,
+        settings: { ...offline, target },
+        terms: [{ source: 'Rui', target: 'Rui' }],
+      })
+    ).map((b) => b.zh)
+  assert.deepEqual(await run('zh-Hans'), [blocks[0].zh, ...sentences.slice(1)])
+  sentences.splice(0, 3, 'Un billet.', 'Mon GPS.', 'Salut, Rui !')
+  assert.deepEqual(await run('fr'), sentences)
 })
 
 test('云端识图漏译时报告错误，不自动产生第二次计费请求', async (t) => {

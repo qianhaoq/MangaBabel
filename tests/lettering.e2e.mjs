@@ -89,3 +89,50 @@ test('首页取本书原图，嵌字跟随缩放，选择性润色只更新已�
   )
   assert.deepEqual(errors, [])
 })
+
+test('对白框重叠时能逐个定位，拖开后自动解除提示并保持译文', async (t) => {
+  const service = await startWorkspace({ empty: false })
+  t.after(() => service.close())
+  const api = service.request
+  const book = (await api('state')).books[0]
+  const endpoint = 'books/' + book.id + '/pages/1'
+  const { page } = await api(endpoint)
+  const blocks = page.blocks
+  blocks[0].box = [420, 320, 600, 435]
+  blocks[1].box = [437, 335, 590, 427]
+  await api(endpoint, 'PUT', { version: page.version, blocks })
+  const browser = await chromium.launch(
+    process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : { channel: 'chrome' }
+  )
+  t.after(() => browser.close())
+  const p = await browser.newPage({ viewport: { width: 1366, height: 860 } })
+  const button = (name) => p.getByRole('button', { name, exact: true }).first()
+  p.setDefaultTimeout(6500)
+  await p.goto(service.base)
+  await button('阅读中文版').click()
+  await button('对照').click()
+  const notice = p.locator('.overlap-notice')
+  await expect(notice).toContainText('第 1、2 条对白重叠')
+  await button('定位第 1 条').click()
+  await expect(p.locator('.region.active .pin')).toHaveText('1')
+  await button('定位第 2 条').click()
+  await expect(p.locator('.block.selected .block-num')).toHaveText('2')
+  await expect(button('保存校对')).toBeDisabled()
+  const rect = await p.locator('.move-zone').boundingBox()
+  const x = rect.x + rect.width / 2,
+    y = rect.y + rect.height / 2
+  await p.mouse.move(x, y)
+  await p.mouse.down()
+  await p.mouse.move(x, y + rect.height * 2, { steps: 8 })
+  await p.mouse.up()
+  await expect(notice).toHaveCount(0)
+  await button('保存校对').click()
+  await expect(p.locator('.tx-foot')).toContainText('已保存')
+  const after = (await api(endpoint)).page.blocks
+  assert.deepEqual(
+    after.map((b) => b.zh),
+    blocks.map((b) => b.zh)
+  )
+  assert.deepEqual(after[0].box, blocks[0].box)
+  assert.ok(after[1].box[1] > after[0].box[3] && after[1].fixedBox)
+})

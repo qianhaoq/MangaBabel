@@ -1,11 +1,12 @@
 import { PolishDialog } from './PolishDialog'
-import { isVertical } from './lettering'
+import { isVertical, overlappingLetters } from './lettering'
 import { InkText, rectStyle } from './InkText'
 import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointer } from 'react'
 import {
   ArrowLeft,
   ArrowRight,
   ArrowUpRight,
+  TriangleAlert,
   BookOpen,
   Bookmark,
   Check,
@@ -404,6 +405,9 @@ export function Reader({
     lastPage = useRef(0),
     seenJobs = useRef(new Set(s.jobs.filter((j) => !jobLive(j)).map((j) => j.id)))
   const compare = mode === 'bilingual' && !focus
+  const overlaps = compare ? overlappingLetters(blocks) : []
+  const currentOverlap = overlaps.findIndex((i) => blocks[i].id === active)
+  const locate = overlaps[currentOverlap + 1] ?? overlaps[0]
   const dirty = !!page && JSON.stringify(blocks) !== JSON.stringify(page.blocks)
   const live = s.jobs.find(
     (j) => j.bookId === b.id && (j.target || 'zh-Hans') === s.settings.target && jobLive(j)
@@ -1059,6 +1063,30 @@ export function Reader({
                 <p className="cloud-msg">
                   将发送到 {s.providers.find((p) => p.id === cfg.provider)?.endpoint}
                 </p>
+              )}
+              {locate !== undefined && (
+                <div className="overlap-notice">
+                  <TriangleAlert size={15} aria-hidden />
+                  <span role="status">
+                    {overlaps.length === 2
+                      ? '第 ' + overlaps.map((i) => i + 1).join('、') + ' 条对白重叠'
+                      : overlaps.length + ' 条对白位置重叠'}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setTool('select')
+                      select(blocks[locate].id)
+                      requestAnimationFrame(() =>
+                        document
+                          .querySelector('.page-viewport .region.active')
+                          ?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+                      )
+                    }}
+                  >
+                    定位第 {locate + 1} 条
+                  </button>
+                </div>
               )}
             </div>
             <div className="tx-scroll">

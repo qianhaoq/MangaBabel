@@ -3,6 +3,7 @@ import { line, plain, check, AppError } from './common.mjs'
 import { randomUUID } from 'node:crypto'
 import { distinctCaptions, refineLayout } from './geometry.mjs'
 import { focusSheet, reconcileText } from './detail.mjs'
+import { recoverCaptions } from './recover.mjs'
 
 import { targetName, cjk } from './languages.mjs'
 import { config, providers, endpointFor, keyFor, needsKey, apiError } from './providers.mjs'
@@ -215,6 +216,14 @@ async function checkSmallPrint(image, lines, cfg, signal) {
     return text === b.text ? b : { ...b, text }
   })
 }
+// A fluent first draft can regress to half-translated English in the
+// polishing pass. Preserve acronyms and the user's preferred spellings.
+function addedEnglish(draft, revision, glossary) {
+  const kept = new Set(
+    [draft, ...glossary.map((term) => term.target)].flatMap((s) => s.match(/[a-zA-Z]{3,}/g) || [])
+  )
+  return (revision.match(/[a-zA-Z]{3,}/g) || []).some((word) => /[a-z]/.test(word) && !kept.has(word))
+}
 async function reviewPage(lines, cfg, terms, previous, signal, book) {
   // Only the selected local model performs this second pass. Never generate an
   // extra cloud request or discard OCR locations if the refinement fails.
@@ -312,6 +321,12 @@ async function reviewPage(lines, cfg, terms, previous, signal, book) {
       )
         return line
       if (book.lang === 'ja' && cfg.target !== 'ja' && /[ぁ-ヿ]/.test(t) && !/[ぁ-ヿ]/.test(line.zh))
+        return line
+      if (
+        cfg.target.startsWith('zh') &&
+        /\p{Script=Han}/u.test(line.zh) &&
+        addedEnglish(line.zh, t, glossary)
+      )
         return line
       if (
         glossary.some(
@@ -479,12 +494,20 @@ export async function runModel({
     throw new AppError('输出超出模型上限，请框选较小区域或更换模型。', 502)
   let blocks = parseReply(raw)
   if (image) blocks = distinctCaptions(blocks)
+  if (image && local && cfg.review && !selection)
+    blocks = await recoverCaptions(image, blocks, cfg, book.lang, signal, terms)
   if (image && !selection && book.platform === 'plus' && book.lang === 'en') {
     // A directional hint in the publisher's outer page margin is not
     // dialogue. Keep the same words when they occur in a panel or selection.
     blocks = blocks.filter(
       (b) =>
-        !(b.box && b.box[0] < 220 && b.box[3] < 100 && /^READTHISWAY$/i.test(b.text.replace(/[^a-z]/gi, '')))
+        !(
+          b.box &&
+          (b.box[0] < 220 || b.box[2] > 780) &&
+          b.box[2] - b.box[0] <= 180 &&
+          b.box[3] < 100 &&
+          /^READTHISWAY$/i.test(b.text.replace(/[^a-z]/gi, ''))
+        )
     )
   }
   for (const b of blocks) {

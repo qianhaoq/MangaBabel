@@ -566,6 +566,24 @@
 .cloud-msg {
   color: #966934;
 }
+.overlap-notice {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 9px;
+  margin-top: 10px;
+  color: #71431b;
+  background: #fff4de;
+  font-size: 12px;
+  border-radius: 5px;
+}
+.overlap-notice button {
+  margin-left: auto;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  white-space: nowrap;
+}
 .tx-scroll {
   padding: 14px 17px 26px;
   overflow: auto;
@@ -998,10 +1016,10 @@
   .reader:not(.mobile-list) .tx-header {
     overflow: auto;
   }
-  .reader:not(.mobile-list) .tx-header:has(.tx-live, .form-error, .cloud-msg) {
+  .reader:not(.mobile-list) .tx-header:has(.tx-live, .form-error, .cloud-msg, .overlap-notice) {
     padding-top: 5px;
   }
-  .reader:not(.mobile-list) .translations:has(.tx-live, .form-error, .cloud-msg) {
+  .reader:not(.mobile-list) .translations:has(.tx-live, .form-error, .cloud-msg, .overlap-notice) {
     height: auto;
     max-height: 150px;
   }

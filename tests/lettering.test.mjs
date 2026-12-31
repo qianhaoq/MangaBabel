@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { typeset, isVertical } from '../src/lettering.ts'
+import { typeset, isVertical, overlappingLetters } from '../src/lettering.ts'
 import { restorePaper } from '../src/retouch.ts'
 import { normalizeBlocks } from '../server/translate.mjs'
 
@@ -8,6 +8,20 @@ function layout(zh, w = 130, h = 93, target = 'zh-Hans', extra = {}) {
   const box = [0, 0, w, h]
   return typeset({ zh, box, ...extra }, target, box, 1)
 }
+
+test('对照只提示明显重叠的可见译文，保留邻框间小幅留白和对照专用条目', () => {
+  const caption = { box: [100, 200, 300, 420], zh: '下一站' }
+  const list = [
+    caption,
+    { box: [290, 210, 370, 420], zh: '快走！' },
+    { ...caption, zh: '' },
+    { ...caption, box: null },
+    { box: [180, 250, 220, 350], zh: '等等' },
+    { box: [260, 220, 340, 355], zh: '不要！' },
+  ]
+  assert.deepEqual(overlappingLetters(list.slice(0, 4)), [])
+  assert.deepEqual(overlappingLetters(list), [0, 1, 4, 5])
+})
 
 test('嵌字保留标点、词组、专名与手动断行', () => {
   assert.deepEqual(layout('那怎么办？', 116, 75).lines, ['那怎么办？'])

@@ -14,6 +14,28 @@ const split = (t: string) => Array.from(graphemes.segment(t), (s) => s.segment)
 const clamp = (v: number, min: number, max: number) => Math.min(max, Math.max(min, v))
 export const fitsCjk = (target: string, s: string) => CJK.test(target) && eastAsian.test(s)
 
+// Deliberately allow neighbouring boxes to share a little padding. Flag
+// text that is likely to be printed on top of another translation.
+export function overlappingLetters(blocks: Block[]) {
+  const area = ([l, t, r, b]: Box) => (r - l) * (b - t)
+  const conflicts = new Set<number>()
+  for (const [i, block] of blocks.entries()) {
+    const a = block.box
+    if (!a || !block.zh.trim()) continue
+    for (let j = i + 1; j < blocks.length; j++) {
+      const b = blocks[j].box
+      if (!b || !blocks[j].zh.trim()) continue
+      const w = Math.min(a[2], b[2]) - Math.max(a[0], b[0])
+      const h = Math.min(a[3], b[3]) - Math.max(a[1], b[1])
+      if (w > 0 && h > 0 && w * h >= Math.min(area(a), area(b)) / 2) {
+        conflicts.add(i)
+        conflicts.add(j)
+      }
+    }
+  }
+  return [...conflicts].sort((a, b) => a - b)
+}
+
 export function isVertical(b: Block, target: string, aspect: number) {
   if (b.fixedFlow) return !!b.vertical
   if (!b.box || !fitsCjk(target, b.zh)) return false
