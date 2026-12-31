@@ -1,15 +1,15 @@
-<h1 align="center">
+<h1 id="readme" align="center">
   <img src="docs/readme/cover-zh.webp" width="100%" alt="漫画塔 · MangaBabel">
 </h1>
 
 <p align="center">
-  <strong>自选模型翻译漫画，把对白嵌回气泡。</strong><br>
+  <strong>自选模型，把译文嵌回漫画气泡。</strong><br>
   漫画塔是一款开源桌面应用，支持收藏英文和日文漫画、逐句校译和双语导出。
 </p>
 
 <p align="center">
   <a href="#下载"><img src="docs/readme/download-zh.svg" alt="下载桌面版"></a>
-  <a href="#dsh-插件"><img src="docs/readme/dsh-zh.svg" alt="DSH 插件"></a>
+  <a href="#dsh-插件"><picture><source media="(max-width: 360px)" srcset="docs/readme/dsh-small.svg"><img src="docs/readme/dsh-zh.svg" alt="DSH 插件"></picture></a>
   <a href="README.en.md"><img src="docs/readme/language-en.svg" alt="English"></a>
 </p>
 
@@ -172,6 +172,8 @@ npm run desktop
 客户端和插件采用 [MIT 许可](LICENSE)。[企鹅与《夜邮》](docs/artwork.md)是项目原创插画。[霞鹜文楷](assets/fonts/OFL-WenKai.txt)和[马善政毛笔书法字体](assets/fonts/OFL.txt)采用 SIL OFL 1.1。[第三方许可](THIRD_PARTY_NOTICES.txt)
 
 漫画与商标归各权利人所有。请遵守来源站点条款，仅处理有权使用的内容。漫画塔独立开发，与出版方及模型服务商无隶属关系。
+
+<p align="center"><a href="#readme">↑ 回到顶部</a></p>
 
 [release]: https://github.com/qianhaoq/MangaBabel/releases/tag/v1.1.0
 [mac-arm]: https://github.com/qianhaoq/MangaBabel/releases/download/v1.1.0/MangaBabel-1.1.0-mac-arm64.dmg

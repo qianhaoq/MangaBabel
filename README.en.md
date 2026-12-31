@@ -1,4 +1,4 @@
-<h1 align="center">
+<h1 id="readme" align="center">
   <img src="docs/readme/cover-en.webp" width="100%" alt="MangaBabel · 漫画塔">
 </h1>
 
@@ -9,7 +9,7 @@
 
 <p align="center">
   <a href="#download"><img src="docs/readme/download-en.svg" alt="Download"></a>
-  <a href="#dsh-plugin"><img src="docs/readme/dsh-en.svg" alt="DSH plugin"></a>
+  <a href="#dsh-plugin"><picture><source media="(max-width: 360px)" srcset="docs/readme/dsh-small.svg"><img src="docs/readme/dsh-en.svg" alt="DSH plugin"></picture></a>
   <a href="README.md"><img src="docs/readme/language-zh.svg" alt="中文"></a>
 </p>
 
@@ -172,6 +172,8 @@ For a translation or layout issue, include your OS, app version, model ID, targe
 The desktop app and plugin use the [MIT license](LICENSE). The [penguin and Night Mail](docs/artwork.md) were created for MangaBabel. [LXGW WenKai](assets/fonts/OFL-WenKai.txt) and [Ma Shan Zheng](assets/fonts/OFL.txt) use the SIL Open Font License 1.1. [Third-party notices](THIRD_PARTY_NOTICES.txt)
 
 Manga and trademarks belong to their respective owners. Follow source site terms and use only material you have permission to process. MangaBabel is independent of publishers and model providers.
+
+<p align="center"><a href="#readme">↑ Back to top</a></p>
 
 [release]: https://github.com/qianhaoq/MangaBabel/releases/tag/v1.1.0
 [mac-arm]: https://github.com/qianhaoq/MangaBabel/releases/download/v1.1.0/MangaBabel-1.1.0-mac-arm64.dmg
