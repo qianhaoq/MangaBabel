@@ -5,12 +5,18 @@ import path from 'node:path'
 import os from 'node:os'
 import { randomUUID } from 'node:crypto'
 import { _electron as electron } from 'playwright-core'
-import { expect } from '@playwright/test'
+import { expect as playwrightExpect } from '@playwright/test'
 import { mockProvider } from './fake-provider.mjs'
 import { callDesktop } from '../plugin/bridge.mjs'
 import { root } from '../server/common.mjs'
 
-test('桌面端首次启动、模型选择、桥接、退出与重启，采用隔离资料目录', { timeout: 90000 }, async (t) => {
+// A cold start of an Intel bundle under Rosetta can take tens of seconds.
+// Keep the normal native test responsive and allow a longer budget when needed.
+const slow = process.env.MANGABABEL_SLOW_TEST === '1'
+const actionTimeout = slow ? 60000 : 15000
+const expect = playwrightExpect.configure({ timeout: actionTimeout })
+const options = { timeout: slow ? 360000 : 90000 }
+test('桌面端首次启动、模型选择、桥接、退出与重启，采用隔离资料目录', options, async (t) => {
   const home = await fs.mkdtemp(path.join(os.tmpdir(), 'mangababel-electron-'))
   const bridge = path.join(home, 'bridge.json')
   const provider = await mockProvider()
@@ -32,12 +38,13 @@ test('桌面端首次启动、模型选择、桥接、退出与重启，采用�
     const binary = process.env.MANGABABEL_EXE
     app = await electron.launch({
       cwd: root,
+      timeout: slow ? 90000 : 30000,
       env,
       ...(binary ? { executablePath: binary, args: [] } : { args: ['.'] }),
     })
-    win = await app.firstWindow({ timeout: 15000 })
+    win = await app.firstWindow({ timeout: actionTimeout })
     win.on('pageerror', (err) => errors.push(err.message))
-    win.setDefaultTimeout(7000)
+    win.setDefaultTimeout(actionTimeout)
     await win.locator('.brand').waitFor()
     await win.evaluate(() => document.fonts.ready)
   }
@@ -100,6 +107,10 @@ test('桌面端首次启动、模型选择、桥接、退出与重启，采用�
   assert.equal(provider.calls.at(-1).authorization, 'Bearer ' + fakeKey)
   await button('DSH 插件').click()
   await toggle('启用 DSH')
+  await expect(win.getByRole('switch', { name: '启用 DSH', exact: true })).toHaveAttribute(
+    'aria-checked',
+    'true'
+  )
   await expect(win.getByRole('switch', { name: '允许修改翻译偏好' })).toBeVisible()
   await toggle('允许修改翻译偏好')
   await expect(win.getByRole('switch', { name: '允许修改翻译偏好' })).toHaveAttribute('aria-checked', 'true')

@@ -15,7 +15,7 @@
 | Linux x64，glibc | [tar.gz](https://github.com/qianhaoq/MangaBabel/releases/download/v1.0.0/MangaBabel-1.0.0-linux-x64.tar.gz) |
 | DeepSeek Harness | [插件](https://github.com/qianhaoq/MangaBabel/releases/download/v1.0.0/dsh-mangababel-1.0.0.tgz) · [配置说明](plugin/README.md) |
 
-下载后可对照 [SHA-256 清单](https://github.com/qianhaoq/MangaBabel/releases/download/v1.0.0/SHA256SUMS.txt) 校验文件。macOS 包使用本地签名，未经过 Apple 开发者签名和公证，Windows 包未签名。系统可能提示无法验证发布者。请仅在信任来源时运行，也可[从源码构建](docs/development.md)。本版在 Apple 芯片 Mac 上实机验证，其他平台完成交叉构建和包检查。
+下载后可对照 [SHA-256 清单](https://github.com/qianhaoq/MangaBabel/releases/download/v1.0.0/SHA256SUMS.txt) 校验文件。macOS 包使用本地签名，未经过 Apple 开发者签名和公证，Windows 包未签名。系统可能提示无法验证发布者。请仅在信任来源时运行，也可[从源码构建](docs/development.md)。本版在 Apple 芯片 Mac 上实机验证，Intel 版通过 Rosetta 测试。Windows 和 Linux 完成交叉构建和包检查，尚未在对应系统上实机运行。
 
 ## 第一次打开
 

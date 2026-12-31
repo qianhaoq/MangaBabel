@@ -28,6 +28,12 @@ For web UI development, run `npm run dev`. For the prebuilt UI, run `npm run bui
 
 The desktop test uses a session-only test credential by default. Set `MANGABABEL_TEST_VAULT=1` to test OS-backed storage with a temporary credential. The OS may present a native prompt. DSH tests accept `DSH_BIN` for a CLI executable and `DSH_PACKAGE` for a specific bundle path or release URL. No paid model key is needed for this suite.
 
+For a slower machine or an Intel build under Rosetta, set `MANGABABEL_SLOW_TEST=1` to extend the desktop timeouts. To test the complete desktop and plugin flow on a Mac, install a local Ollama model named `qwen4:latest` and point the DSH test at the packaged executable. The test configures the local Chat Completions endpoint through the UI, installs the plugin into a new profile, translates *Night Mail* into French, checks the original Chinese draft and restarts the app. It never reads the regular DSH profile.
+
+```sh
+MANGABABEL_EXE="$PWD/release/mac-arm64/MangaBabel.app/Contents/MacOS/MangaBabel" npm run test:dsh
+```
+
 ## Structure
 
 - [desktop](../desktop) starts an isolated guest reader and a sandboxed client connected to a random loopback port. Credentials use a separate OS-backed vault. The guest session has no access to the library.

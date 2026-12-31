@@ -14,7 +14,7 @@
 | Linux x64 with glibc | [tar.gz](https://github.com/qianhaoq/MangaBabel/releases/download/v1.0.0/MangaBabel-1.0.0-linux-x64.tar.gz) |
 | DeepSeek Harness | [Plugin](https://github.com/qianhaoq/MangaBabel/releases/download/v1.0.0/dsh-mangababel-1.0.0.tgz) |
 
-Check downloads against [SHA256SUMS.txt](https://github.com/qianhaoq/MangaBabel/releases/download/v1.0.0/SHA256SUMS.txt). The macOS bundles are ad hoc signed without Apple notarization. The Windows binaries are unsigned. Your OS may warn that it cannot verify the publisher. Run software only from a source you trust. You can also [build from source](docs/development.md). Runtime tests were performed on Apple silicon. The other packages were cross-built and inspected.
+Check downloads against [SHA256SUMS.txt](https://github.com/qianhaoq/MangaBabel/releases/download/v1.0.0/SHA256SUMS.txt). The macOS bundles are ad hoc signed without Apple notarization. The Windows binaries are unsigned. Your OS may warn that it cannot verify the publisher. Run software only from a source you trust. You can also [build from source](docs/development.md). The Apple silicon build ran natively and the Intel Mac build ran through Rosetta. Windows and Linux packages were cross-built and inspected. They have not been run on their respective systems.
 
 ## Try a page
 

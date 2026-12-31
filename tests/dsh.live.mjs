@@ -4,16 +4,18 @@ import path from 'node:path'
 import { once } from 'node:events'
 import assert from 'node:assert/strict'
 import { startWorkspace } from './server-helper.mjs'
+import { startDesktopProbe } from './dsh-desktop-helper.mjs'
 import { pause, root } from '../server/common.mjs'
 
-const service = await startWorkspace({ empty: false })
+const binary = process.env.MANGABABEL_EXE
+const service = binary ? await startDesktopProbe(binary) : await startWorkspace({ empty: false })
 const home = path.join(service.dir, 'dsh')
 const env = { ...process.env, DSH_HOME: home, MANGABABEL_DSH_BRIDGE: path.join(service.dir, 'test-dsh.json') }
-for (const k of Object.keys(env)) if (/API_KEY|ACCESS_TOKEN|DSH_TOKEN/.test(k)) delete env[k]
+for (const k of Object.keys(env)) if (/API_KEY|TOKEN|ELECTRON_RUN_AS_NODE/.test(k)) delete env[k]
 const dsh = process.env.DSH_BIN || 'dsh'
 let child
 try {
-  await service.request('bridge', 'PUT', { enabled: true, translate: true, preferences: true })
+  if (!binary) await service.request('bridge', 'PUT', { enabled: true, translate: true, preferences: true })
   await fs.mkdir(home)
   execFileSync(
     dsh,
@@ -43,7 +45,7 @@ try {
     errors += b
   })
   let result
-  for (let i = 0; i < 360; i++) {
+  for (let i = 0; i < (binary ? 750 : 360); i++) {
     await pause(400)
     if (child.exitCode !== null) break
     try {
@@ -53,7 +55,8 @@ try {
   }
   assert(result, errors.slice(-900) || 'DSH host did not finish the probe.')
   assert(!result.error, result.error)
-  assert.equal((await service.request('state')).settings.target, 'zh-Hant')
+  const state = binary ? await service.state() : await service.request('state')
+  assert.equal(state.settings.target, 'zh-Hant')
   console.log(
     'DSH 已注册 ' +
       result.names.length +
@@ -61,6 +64,10 @@ try {
       result.translation +
       '，长期偏好仍为繁體中文。'
   )
+  if (binary) {
+    await service.verifyAfterRestart()
+    console.log('桌面端通过 DSH 整页翻译，切换历史译稿后重启，偏好与法语译稿保留。')
+  }
 } finally {
   if (child && child.exitCode === null && child.signalCode === null) {
     const closed = once(child, 'exit')
