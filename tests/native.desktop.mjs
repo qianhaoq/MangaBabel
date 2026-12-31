@@ -136,7 +136,15 @@ test('桌面端首次启动、模型选择、桥接、退出与重启，采用�
   assert.equal(choice.temporary, false)
   assert.equal(choice.remembered, process.env.MANGABABEL_TEST_VAULT === '1')
   assert.equal(restored.bridge.enabled, false)
-  assert.equal(await win.evaluate(() => window.mangaBabel.getView('mode')), 'bilingual')
+  // Resuming a book always starts in the selected reading language. An
+  // editing session must not reopen its sidebar on the next launch.
+  await win
+    .getByRole('button', { name: /^(继续阅读|阅读中文版)$/ })
+    .first()
+    .click()
+  await expect(win.locator('.ink-zh')).toHaveCount(4)
+  await expect(win.locator('.ink-zh').nth(1)).toContainText('那怎么办')
+  await expect(win.locator('.tx-blocks')).toHaveCount(0)
   assert(!(await fs.readFile(path.join(home, 'library', 'library.sqlite'))).includes(Buffer.from(fakeKey)))
   assert.deepEqual(errors, [])
 })

@@ -87,7 +87,7 @@ Click **采用** (Apply) to update the draft, review the lettering, then click *
 
 When translations overlap, **校对译文** highlights the line numbers. Click **定位** (Locate) to jump between the boxes, move or redraw one, then click **保存校对**. Check small text, handwriting and patterned backgrounds against the original.
 
-MangaBabel remembers your model, target language, tone, reading mode and place in the book. Each target has its own drafts and glossary. Switch back to a language to pick up your edits. Queued jobs keep the settings they started with.
+MangaBabel remembers your model, target language, tone and place in the book. Each target has its own drafts and glossary. Switch back to a language to pick up your edits. Queued jobs keep the settings they started with.
 
 <details>
 <summary><strong>Where do covers come from? Why do some links open as bookmarks?</strong></summary>
