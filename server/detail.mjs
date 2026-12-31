@@ -3,7 +3,7 @@ import { plain } from './common.mjs'
 
 // Keep the first reading if the second pass moves to another balloon or loses
 // a line. Minor kana, punctuation and line-end differences are expected.
-export function reconcileText(current, candidate) {
+export function reconcileText(current, candidate, neighbours = []) {
   const simplify = (s) =>
     s
       .normalize('NFKC')
@@ -15,6 +15,17 @@ export function reconcileText(current, candidate) {
   if (!next || !current || next.startsWith('#')) return current
   const a = simplify(current),
     b = simplify(next)
+  // A first pass can read two adjacent vertical captions into one. Only
+  // allow a large deletion if an independent crop of the neighbouring
+  // caption confirms exactly the missing portion, including its position.
+  if (b.length >= 3 && a.length >= b.length + 3) {
+    for (const { text, crop, before } of neighbours) {
+      if (!text || typeof crop !== 'string') continue
+      const other = simplify(text)
+      if (other !== simplify(crop)) continue
+      if (a === (before ? other + b : b + other)) return next
+    }
+  }
   const length = Math.max(a.length, b.length)
   if (!length || length > 325 || Math.min(a.length, b.length) < length * 0.66 || a === b) return current
   let prev = Array.from({ length: b.length + 1 }, (_, i) => i)

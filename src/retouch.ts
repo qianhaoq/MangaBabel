@@ -1,3 +1,5 @@
+import { balloonPatch } from './balloon.ts'
+
 // Make a temporary transparent patch for the source lettering. The original
 // image and the editor coordinates are deliberately kept separate from it.
 export type Relief = 'paper' | 'tone' | 'reversed' | 'plain'
@@ -20,12 +22,16 @@ export function restorePaper(
   w: number,
   h: number,
   rect: Rect,
-  pageWidth: number
+  pageWidth: number,
+  expand = false
 ): Patch {
   const count = w * h
   const [l, t, r, d] = rect
   const iw = r - l,
     ih = d - t
+  // A wider crop helps trace a balloon boundary, but the inpainting
+  // fallback needs the colour immediately next to the lettering.
+  const sample = clamp(Math.ceil(pageWidth * 0.006), 3, 10)
   const lum = new Uint8Array(count)
   const inside = new Uint32Array(256),
     edge = new Uint32Array(256)
@@ -33,8 +39,10 @@ export function restorePaper(
     for (let x = 0; x < w; x++, i++) {
       const y0 = (lum[i] = grey(data, i))
       if (x >= l && x < r && y >= t && y < d) inside[y0]++
-      else edge[y0]++
+      else if (!expand || (x >= l - sample && x < r + sample && y >= t - sample && y < d + sample)) edge[y0]++
     }
+  const balloon = balloonPatch(data, lum, inside, w, h, rect, pageWidth, expand)
+  if (balloon) return balloon
   const mid = quantile(inside, 0.6),
     outside = quantile(edge, 0.58)
   const dark = (outside < 54 && mid < 139) || (mid < 43 && outside < 125)
@@ -221,13 +229,15 @@ export function restorePaper(
   return { data: out, kind, coverage: painted / (iw * ih) }
 }
 
-export function drawPatch(canvas: HTMLCanvasElement, image: HTMLImageElement, rect: Rect) {
+export function drawPatch(canvas: HTMLCanvasElement, image: HTMLImageElement, rect: Rect, expand = true) {
   const scale = Math.min(1, 1610 / image.naturalWidth, 2650 / image.naturalHeight)
   const pageWidth = Math.ceil(image.naturalWidth * scale),
     pageHeight = Math.ceil(image.naturalHeight * scale)
   const [l, t, r, b] = rect.map((v, i) => Math.round((v * (i % 2 ? pageHeight : pageWidth)) / 1000))
   if (r <= l || b <= t) return 'plain'
-  const pad = clamp(Math.ceil(pageWidth * 0.006), 3, 10)
+  const pad = expand
+    ? clamp(Math.ceil(pageWidth * 0.062), 6, 102)
+    : clamp(Math.ceil(pageWidth * 0.006), 3, 10)
   const x = Math.max(0, l - pad),
     y = Math.max(0, t - pad)
   const w = Math.min(r + pad, pageWidth) - x,
@@ -247,7 +257,7 @@ export function drawPatch(canvas: HTMLCanvasElement, image: HTMLImageElement, re
   ctx.fillRect(0, 0, w, h)
   ctx.drawImage(image, -x, -y, pageWidth, pageHeight)
   const pixels = ctx.getImageData(0, 0, w, h)
-  const result = restorePaper(pixels.data, w, h, [l - x, t - y, r - x, b - y], pageWidth)
+  const result = restorePaper(pixels.data, w, h, [l - x, t - y, r - x, b - y], pageWidth, expand)
   pixels.data.set(result.data)
   ctx.putImageData(pixels, 0, 0)
   return result.kind

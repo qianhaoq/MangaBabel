@@ -11,6 +11,41 @@ const intersection = (a, b) => [
 ]
 const quantile = (values, f) => values.sort((a, b) => a - b)[Math.floor((values.length - 1) * f)]
 const hex = (rgb) => '#' + rgb.map((n) => n.toString(16).padStart(2, '0')).join('')
+// Some vision models return a continued sentence twice, once as a single
+// block and again in its actual balloons. Only drop the long copy when the
+// remainder already has its own location. Never merge repeated dialogue in
+// different positions, or infer duplicates just from the translation.
+export function distinctCaptions(blocks) {
+  const text = blocks.map((b) => b.text.toLowerCase().replace(/[^\p{L}\p{N}]/gu, ''))
+  return blocks.filter((line, i) => {
+    if (!line.box || !text[i]) return true
+    return !blocks.some((other, j) => {
+      if (i === j || !other.box || !text[j]) return false
+      const overlap = area(intersection(line.box, other.box))
+      if (overlap < 0.78 * Math.max(area(line.box), area(other.box))) return false
+      if (text[i] === text[j]) return !!other.zh && (!line.zh || j < i)
+      if (text[j].length < 3 || !other.zh) return false
+      const rest = text[i].startsWith(text[j])
+        ? text[i].slice(text[j].length)
+        : text[i].endsWith(text[j])
+          ? text[i].slice(0, -text[j].length)
+          : ''
+      return (
+        rest.length >= 3 &&
+        blocks.some(
+          (part, k) =>
+            k !== i &&
+            k !== j &&
+            part.box &&
+            part.zh &&
+            text[k] === rest &&
+            !area(intersection(part.box, line.box))
+        )
+      )
+    })
+  })
+}
+
 /** Group substantially overlapping lines, then read each group right to left.
  * Distinct rows keep their order, regardless of the order in the OCR reply. */
 export function readingOrder(blocks) {

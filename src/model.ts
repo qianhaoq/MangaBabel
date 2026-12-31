@@ -55,6 +55,7 @@ export type Block = {
   bg?: string
   vertical?: boolean
   fixedFlow?: boolean
+  fixedBox?: boolean
   solid?: boolean
 }
 export type Brief = {

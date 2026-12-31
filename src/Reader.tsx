@@ -216,7 +216,11 @@ function PageCanvas({
     if (box && box[2] - box[0] >= 9 && box[3] - box[1] >= 6) {
       if (act.kind === 'draw') region(box)
       else
-        change(blocks.map((bl) => (bl.id === (act.kind === 'place' ? active : act.id) ? { ...bl, box } : bl)))
+        change(
+          blocks.map((bl) =>
+            bl.id === (act.kind === 'place' ? active : act.id) ? { ...bl, box, fixedBox: true } : bl
+          )
+        )
       setTool('select')
     }
     preview(null)

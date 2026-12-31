@@ -1,6 +1,21 @@
 // Starter vocabulary is editable, scoped to the series, and installed only
 // once per series. Existing user spellings always win.
 export const presets = {
+  onepiece001: [
+    ['Romance Dawn', '冒险的黎明'],
+    ['Gold Roger', '罗杰'],
+    ['Monkey D. Luffy', '蒙奇·D·路飞'],
+    ['Luffy', '路飞'],
+    ['Shanks', '香克斯'],
+    ['Makino', '玛琪诺'],
+    ['Higuma', '西格'],
+    ['Mayor', '村长'],
+    ['Berries', '贝里'],
+    ['Devil Fruit', '恶魔果实'],
+    ['Gum-Gum Fruit', '橡胶果实'],
+    ['King of the Pirates', '海贼王'],
+    ['Pirate King', '海贼王'],
+  ],
   kagurabachi001: [
     ['Soga clan', '曾我家'],
     ['Soga', '曾我'],

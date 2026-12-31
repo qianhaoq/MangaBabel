@@ -45,7 +45,7 @@ export function InkText({
     const draw = () => {
       if (!img.naturalWidth) return
       try {
-        setKind(drawPatch(c, img, box))
+        setKind(drawPatch(c, img, box, !b.fixedBox))
       } catch {
         c.width = 0
         setKind('plain')
@@ -54,7 +54,7 @@ export function InkText({
     if (img.complete) draw()
     else img.addEventListener('load', draw)
     return () => img.removeEventListener('load', draw)
-  }, [box, shown, solid])
+  }, [box, shown, solid, b.fixedBox])
   useLayoutEffect(() => {
     const node = stack.current,
       area = node?.parentElement

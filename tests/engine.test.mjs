@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import sharp from 'sharp'
 import { chapterName, sourceInfo } from '../server/common.mjs'
-import { readingOrder, refineLayout } from '../server/geometry.mjs'
+import { distinctCaptions, readingOrder, refineLayout } from '../server/geometry.mjs'
 import {
   config,
   engineChoices,
@@ -160,6 +160,16 @@ test('独立复核可修正相近的假名，拒绝错位串行或大段缺字',
   assert.equal(reconcileText('あしたのちず', 'あしたのちづ'), 'あしたのちづ')
   assert.equal(reconcileText('あなたがくれた時計', '右上の残り文字'), 'あなたがくれた時計')
   assert.equal(reconcileText('風の向こうへ', ''), '風の向こうへ')
+  const following = { text: '月も星も', crop: '月も星も', before: false }
+  assert.equal(reconcileText('雲も空も月も星も', '雲も空も', [following]), '雲も空も')
+  assert.equal(
+    reconcileText('雲も空も月も星も', '雲も空も', [{ ...following, before: true }]),
+    '雲も空も月も星も'
+  )
+  assert.equal(
+    reconcileText('雲も空も月も星も', '雲も空も', [{ ...following, crop: '月の下' }]),
+    '雲も空も月も星も'
+  )
   const page = await sharp({ create: { width: 720, height: 900, channels: 3, background: '#ffffff' } })
     .jpeg()
     .toBuffer()
@@ -167,4 +177,135 @@ test('独立复核可修正相近的假名，拒绝错位串行或大段缺字',
   const meta = await sharp(sheet).metadata()
   assert.equal(meta.width, 680)
   assert.equal(meta.height, 400)
+})
+
+const panel = await sharp({ create: { width: 300, height: 400, channels: 3, background: '#fff' } })
+  .png()
+  .toBuffer()
+const plusBook = { platform: 'plus', lang: 'en' }
+const offline = { provider: 'local', model: 'qwen4', target: 'zh-Hans', review: true }
+function localReply(t, reply) {
+  const calls = []
+  t.mock.method(globalThis, 'fetch', async (url, init) => {
+    if (url.endsWith('/tags'))
+      return Response.json({ models: [{ name: 'qwen4:latest', capabilities: ['vision'] }] })
+    const payload = JSON.parse(init.body)
+    const type = payload.format.properties.lines
+      ? 'review'
+      : payload.messages[0].images?.length
+        ? 'image'
+        : 'text'
+    calls.push(type)
+    const content = reply(type, payload)
+    return Response.json({ message: { content: JSON.stringify(content) } })
+  })
+  return calls
+}
+
+test('本机只补译缺失的句子，按编号还原校对顺序，并排除页边阅读提示', async (t) => {
+  const calls = localReply(t, (type, payload) => {
+    if (type === 'image')
+      return {
+        blocks: [
+          { text: 'FIRST', zh: '第一句', box: [670, 240, 820, 360], fixedBox: true },
+          { text: 'SECOND', zh: '', box: [120, 240, 280, 360] },
+          { text: 'Read this way →', zh: '从这边看', box: [14, 22, 106, 54] },
+        ],
+      }
+    if (type === 'text') {
+      assert.match(payload.messages[0].content, /\["SECOND"\]/)
+      return { blocks: [{ text: 'SECOND', zh: '第二句', box: [0, 0, 0, 0] }] }
+    }
+    return {
+      lines: [
+        { id: 2, zh: '第二句。' },
+        { id: 1, zh: '第一句！' },
+      ],
+    }
+  })
+  const result = await runModel({ book: plusBook, settings: offline, image: panel })
+  assert.deepEqual(
+    result.map((r) => [r.text, r.zh, r.fixedBox]),
+    [
+      ['FIRST', '第一句！', undefined],
+      ['SECOND', '第二句。', undefined],
+    ]
+  )
+  assert.deepEqual(calls, ['image', 'text', 'review'])
+})
+
+test('校对结果缺项、错号或重复时完整保留初译，不把词表中的译名移到另一格', async (t) => {
+  const blocks = [
+    { text: 'Hi, Sam!', zh: '山姆，你好！', box: [670, 250, 810, 390] },
+    { text: 'Hi!', zh: '嗨！', box: [125, 260, 280, 390] },
+  ]
+  const one = { id: 1, zh: '早！' },
+    two = { id: 2, zh: '早啊！' }
+  let lines
+  const calls = localReply(t, (type) => (type === 'review' ? { lines } : { blocks }))
+  for (lines of [
+    [one],
+    [one, one],
+    [one, { ...two, id: 3 }],
+    [one, { ...two, id: '2' }],
+    [one, { ...two, zh: '山姆，早！' }],
+  ]) {
+    const out = await runModel({
+      book: plusBook,
+      settings: offline,
+      image: panel,
+      terms: [{ source: 'Sam', target: '山姆' }],
+    })
+    assert.deepEqual(
+      out.map((b) => b.zh),
+      blocks.map((b) => b.zh)
+    )
+  }
+  assert.equal(calls.filter((k) => k === 'review').length, 5)
+})
+
+test('同样的阅读提示在画格内或手选区域保留，手选位置不会被模型改动', async (t) => {
+  const line = { text: 'READ THIS WAY', zh: '看这边', box: [18, 27, 104, 62] }
+  localReply(t, () => ({ blocks: [line] }))
+  const run = (selection) =>
+    runModel({ book: plusBook, settings: { ...offline, review: false }, image: panel, selection })
+  const box = [6, 11, 190, 115]
+  const [selected] = await run(box)
+  assert.equal(selected.fixedBox, true)
+  assert.deepEqual(selected.box, box)
+  line.box = [140, 255, 280, 368]
+  assert.equal((await run())[0].text, line.text)
+})
+
+test('云端识图漏译时报告错误，不自动产生第二次计费请求', async (t) => {
+  let count = 0
+  t.mock.method(globalThis, 'fetch', async () => {
+    count++
+    return Response.json({
+      choices: [
+        {
+          message: {
+            content: JSON.stringify({ blocks: [{ text: 'WAIT', zh: '', box: [250, 270, 325, 363] }] }),
+          },
+        },
+      ],
+    })
+  })
+  await assert.rejects(
+    runModel({ book: plusBook, settings: { provider: 'qwen' }, apiKey: 'test-only', image: panel }),
+    /遗漏了部分译文/
+  )
+  assert.equal(count, 1)
+})
+
+test('只移除同一位置的重复识别，跨框长句必须已有完整分段再去重', () => {
+  const a = { text: 'WHEN THE SUN...', zh: '太阳……', box: [610, 45, 792, 184] }
+  const b = { text: '...SETS!', zh: '……落山时！', box: [50, 693, 200, 851] }
+  const both = { text: 'When the sun sets!', zh: '太阳落山时！', box: [609, 43, 794, 181] }
+  assert.deepEqual(distinctCaptions([both, a, b]), [a, b])
+  assert.deepEqual(distinctCaptions([a, both]), [a, both])
+  assert.deepEqual(distinctCaptions([a, { ...a, box: b.box }]).length, 2)
+  assert.deepEqual(distinctCaptions([a, { ...b, box: a.box }]).length, 2)
+  assert.deepEqual(distinctCaptions([{ ...a, zh: '' }, a, a]), [a])
+  assert.deepEqual(distinctCaptions([a, { ...a, box: null }]).length, 2)
 })

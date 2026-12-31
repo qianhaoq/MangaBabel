@@ -229,7 +229,9 @@ export function typeset(b: Block, target: string, box: Box, aspect: number) {
     h = (box[3] - box[1]) * aspect
   const text = b.zh.trim()
   const shout = /[!！]{1,}|[⁉‼]/u.test(text) && text.length < 24
-  const cap = (cjk ? (text.length < 5 ? 33 : text.length < 12 ? 29 : 26) : 23) * (shout ? 1.1 : 1)
+  const normal = (cjk ? (text.length < 5 ? 33 : text.length < 12 ? 29 : 26) : 23) * (shout ? 1.1 : 1)
+  // Let a short cry fill a large burst. Normal dialogue keeps its regular size.
+  const cap = cjk && shout && text.length <= 6 ? clamp(Math.min(w, h) * 0.245, normal, 62) : normal
   const leading = cjk ? 1.19 : 1.14
   const length = (vertical ? h : w) * 0.957,
     depth = (vertical ? w : h) * 0.966

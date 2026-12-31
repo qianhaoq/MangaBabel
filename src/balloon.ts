@@ -1,0 +1,200 @@
+import type { Patch } from './retouch.ts'
+
+type Rect = [number, number, number, number]
+
+// The model predicts a rectangle for typesetting. Source lettering can run
+// beyond that rectangle. On plain paper, paint just the ink islands surrounded
+// by the same connected background, never the enclosing contour or its other side.
+export function balloonPatch(
+  pixels: Uint8ClampedArray,
+  lum: Uint8Array,
+  hist: Uint32Array,
+  w: number,
+  h: number,
+  rect: Rect,
+  pageWidth: number,
+  expand: boolean
+): Patch | null {
+  const [l, t, r, d] = rect
+  const area = (r - l) * (d - t)
+  if (area < 24) return null
+  // Look within the selection, not at its border. Black narration boxes
+  // frequently have a white keyline or a notch crossing the model's box.
+  let peak = 0
+  for (let i = 1; i < 256; i++) if (hist[i] > hist[peak]) peak = i
+  if (peak > 68 && peak < 246) return null
+  let uniform = 0
+  for (let v = Math.max(0, peak - 10); v <= Math.min(255, peak + 10); v++) uniform += hist[v]
+  if (uniform < area * 0.43) return null
+  const reversed = peak < 100
+  const size = w * h
+  const marks = new Uint8Array(size)
+  const queue = new Int32Array(size)
+  const paper = (i: number) => (reversed ? lum[i] < peak + 53 : lum[i] > peak - 44)
+  for (let i = 0; i < size; i++) if (paper(i)) marks[i] = 1
+  // Four-connected paper and eight-connected ink keep thin sloping borders
+  // intact. Select the paper component with the largest area inside the box.
+  function spread(start: number, from: number, to: number) {
+    let head = 0,
+      tail = 0,
+      inside = 0
+    function push(i: number) {
+      if (marks[i] !== from) return
+      marks[i] = to
+      queue[tail++] = i
+    }
+    push(start)
+    while (head < tail) {
+      const i = queue[head++],
+        x = i % w,
+        y = Math.floor(i / w)
+      if (x >= l && x < r && y >= t && y < d) inside++
+      if (x) push(i - 1)
+      if (x + 1 < w) push(i + 1)
+      if (y) push(i - w)
+      if (y + 1 < h) push(i + w)
+    }
+    return inside
+  }
+  let seed = -1,
+    best = 0
+  for (let y = t; y < d; y++)
+    for (let x = l; x < r; x++) {
+      const i = y * w + x
+      if (marks[i] !== 1) continue
+      const overlap = spread(i, 1, 2)
+      if (overlap > best) {
+        best = overlap
+        seed = i
+      }
+    }
+  if (best < area * 0.36 || seed < 0) return null
+  spread(seed, 2, 3)
+  const rgb = [0, 0, 0]
+  let samples = 0
+  for (let i = 0; i < size; i++) {
+    if (marks[i] !== 3 || Math.abs(lum[i] - peak) > 2) continue
+    for (let k = 0; k < 3; k++) rgb[k] += pixels[4 * i + k]
+    samples++
+  }
+  if (!samples) return null
+  for (let k = 0; k < 3; k++) rgb[k] = Math.round(rgb[k] / samples)
+  // Preserve tinted paper, halftones and textured art for the normal
+  // neighbourhood-based inpainting path.
+  if (Math.max(...rgb) - Math.min(...rgb) > 9) return null
+
+  type Island = { start: number; end: number; inside: number; bounds: Rect }
+  const islands: Island[] = []
+  const display: Island[] = []
+  const mask = new Uint8Array(size)
+  let used = 0
+  for (let i = 0; i < size; i++) {
+    if (marks[i] >= 3) continue
+    let head = used
+    queue[used++] = i
+    marks[i] = 4
+    let x1 = w,
+      x2 = 0,
+      y1 = h,
+      y2 = 0,
+      hits = 0,
+      ink = 0
+    const start = head
+    while (head < used) {
+      const j = queue[head++],
+        x = j % w,
+        y = Math.floor(j / w)
+      x1 = Math.min(x1, x)
+      x2 = Math.max(x2, x)
+      y1 = Math.min(y1, y)
+      y2 = Math.max(y2, y)
+      if (x >= l && x < r && y >= t && y < d) hits++
+      if (Math.abs(lum[j] - peak) > 85) ink++
+      for (let yy = Math.max(y - 1, 0); yy <= Math.min(h - 1, y + 1); yy++)
+        for (let xx = Math.max(x - 1, 0); xx <= Math.min(w - 1, x + 1); xx++) {
+          const p = yy * w + xx
+          if (marks[p] >= 3) continue
+          marks[p] = 4
+          queue[used++] = p
+        }
+    }
+    if (x1 === 0 || y1 === 0 || x2 === w - 1 || y2 === h - 1 || !ink) continue
+    const cw = x2 - x1 + 1,
+      ch = y2 - y1 + 1
+    if (ink > area * 0.4 || ink < cw * ch * 0.045) continue
+    const part: Island = { start, end: used, inside: hits / (used - start), bounds: [x1, y1, x2 + 1, y2 + 1] }
+    if (cw > Math.max(pageWidth * 0.17, (r - l) * 0.99) || (cw > ch * 7 && cw > (r - l) * 0.58)) continue
+    if (ch > Math.max(pageWidth * 0.073, (d - t) * 0.74) || (ch > cw * 7 && ch > (d - t) * 0.58)) {
+      if (
+        part.inside > 0.98 &&
+        cw < (r - l) * 0.42 &&
+        ch > (d - t) * 0.57 &&
+        ink > cw * ch * 0.15 &&
+        ink < cw * ch * 0.88
+      )
+        display.push(part)
+      continue
+    }
+    islands.push(part)
+  }
+  // Tall condensed display lettering can resemble panel dividers. Require
+  // several fully enclosed shapes on a common baseline and cap line.
+  if (display.length >= 3 && display.length < 80) {
+    const tolerance = (d - t) * 0.085
+    for (const part of display) {
+      const row = display.filter(
+        ({ bounds: [, y, , z] }) =>
+          Math.abs(y - part.bounds[1]) <= tolerance && Math.abs(z - part.bounds[3]) <= tolerance
+      )
+      if (row.length >= 3) islands.push(part)
+    }
+  }
+  const letters = islands.filter((s) => s.inside >= 0.5)
+  if (!letters.length || islands.length > 600) return null
+  const heights = letters.map(({ bounds: [, t, , d] }) => d - t).sort((a, b) => a - b)
+  const cap = heights[Math.floor(heights.length * 0.68)]
+  const reach = Math.min(pageWidth * 0.048, Math.max(pageWidth * 0.012, cap * 1.45))
+  const radius = Math.min(4, Math.max(1, Math.round(pageWidth * 0.002)))
+  let painted = 0
+  for (const part of islands) {
+    const [x1, y1, x2, y2] = part.bounds
+    if (part.inside < 0.5) {
+      if (!expand || letters.length < 2 || y2 - y1 > cap * 2.1) continue
+      if (Math.max(l - x2, x1 - r, t - y2, y1 - d) > reach) continue
+      // A clipped letter should have a neighbour on the same line, or
+      // belong to the line immediately above/below some in-box lettering.
+      const nearby = letters.some(
+        ({ bounds: [a, b, c, e] }) =>
+          Math.max(x1 - c, a - x2, y1 - e, b - y2) < reach &&
+          (Math.min(c, x2) >= Math.max(a, x1) - cap * 0.42 || Math.min(e, y2) >= Math.max(b, y1) - cap * 0.32)
+      )
+      if (!nearby) continue
+    }
+    for (let k = part.start; k < part.end; k++) {
+      const j = queue[k],
+        y = Math.floor(j / w),
+        x = j % w
+      if (Math.abs(lum[j] - peak) < 5) continue
+      for (let yy = Math.max(y - radius, 0); yy <= Math.min(y + radius, h - 1); yy++)
+        for (let xx = Math.max(x - radius, 0); xx <= Math.min(x + radius, w - 1); xx++) {
+          const p = yy * w + xx
+          if (!expand && (xx < l || xx >= r || yy < t || yy >= d)) continue
+          if (p !== j && marks[p] !== 3) continue
+          if (!mask[p]) {
+            mask[p] = 1
+            painted++
+          }
+        }
+    }
+  }
+  if (!painted || painted > area * 1.08) return null
+  const out = new Uint8ClampedArray(size * 4)
+  for (let i = 0; i < size; i++)
+    if (mask[i]) {
+      out[4 * i] = rgb[0]
+      out[4 * i + 1] = rgb[1]
+      out[4 * i + 2] = rgb[2]
+      out[4 * i + 3] = 255
+    }
+  return { data: out, kind: reversed ? 'reversed' : 'paper', coverage: painted / area }
+}

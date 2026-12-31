@@ -94,3 +94,78 @@ test('只还原字迹，保留边框、纸色、灰色网点与黑底反白', ()
   assert.equal(paper([249, 230, 212], black), 'tone')
   assert.equal(paper(black, white), 'reversed')
 })
+
+function testBalloon(rect, pixel, expand) {
+  const w = 148,
+    h = 100
+  const data = new Uint8ClampedArray(w * h * 4)
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++) {
+      const v = pixel(x, y)
+      data.set([v, v, v, 255], (y * w + x) * 4)
+    }
+  const original = data.slice()
+  const { kind, data: painted } = restorePaper(data, w, h, rect, 600, expand)
+  assert.deepEqual(data, original)
+  return {
+    kind,
+    at(x, y) {
+      const i = (y * w + x) * 4
+      return [...painted.slice(i, i + 4)]
+    },
+  }
+}
+
+test('贴边漏字只在同一气泡内补擦，手动框选严格保留边界', () => {
+  const pixel = (x, y) =>
+    x === 91 || (y > 32 && y < 52 && [32, 51, 72, 94].some((a) => x >= a && x < a + 8)) ? 0 : 255
+  const box = [21, 19, 69, 77]
+  const auto = testBalloon(box, pixel, true)
+  assert.equal(auto.kind, 'paper')
+  for (const x of [34, 53, 75]) assert.deepEqual(auto.at(x, 40), [255, 255, 255, 255])
+  for (const x of [90, 91, 95]) assert.equal(auto.at(x, 40)[3], 0)
+  const fixed = testBalloon(box, pixel, false)
+  assert.equal(fixed.at(53, 40)[3], 255)
+  assert.equal(fixed.at(75, 40)[3], 0)
+  assert.equal(normalizeBlocks([{ text: 'Hey', fixedBox: true, box }])[0].fixedBox, true)
+})
+
+test('有缺口的反白旁白框按主体纸色修复，保留缺口、描边与画面', () => {
+  const pixel = (x, y) => {
+    if (x < 12 || x > 126 || y < 9 || y > 88 || (x < 63 && y < 28)) return 255
+    if (y > 34 && y < 56 && [40, 64, 83, 103].some((a) => x >= a && x < a + 9)) return 253
+    return 33
+  }
+  const patch = testBalloon([22, 16, 116, 73], pixel, true)
+  assert.equal(patch.kind, 'reversed')
+  assert.deepEqual(patch.at(42, 44), [33, 33, 33, 255])
+  assert.deepEqual(patch.at(105, 51), [33, 33, 33, 255])
+  for (const xy of [
+    [34, 20],
+    [11, 27],
+    [100, 8],
+    [127, 60],
+    [64, 59],
+  ])
+    assert.equal(patch.at(...xy)[3], 0)
+})
+
+test('大气泡中的成排高字能还原，孤立竖线和贯通边框不动，短喊声随大框放大', () => {
+  const glyphs = (xs) =>
+    testBalloon(
+      [19, 10, 129, 90],
+      (x, y) => {
+        if (x === 111 || (x === 97 && y >= 14 && y < 86)) return 0
+        if (y < 18 || y > 81) return 255
+        return xs.some((a) => x >= a && x < a + 13 && (x < a + 5 || y < 25 || y > 74)) ? 0 : 255
+      },
+      true
+    )
+  const group = glyphs([29, 50, 73])
+  for (const x of [30, 52, 75]) assert.deepEqual(group.at(x, 47), [255, 255, 255, 255])
+  assert.equal(group.at(111, 47)[3], 0)
+  assert.equal(group.at(97, 47)[3], 0)
+  assert.equal(glyphs([]).at(97, 47)[3], 0)
+  assert.ok(layout('快跑！', 292, 235).size > layout('快跑！', 132, 93).size)
+  assert.equal(layout('快跑。', 292, 235).size, layout('快跑。', 132, 93).size)
+})

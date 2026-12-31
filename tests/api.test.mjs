@@ -173,3 +173,21 @@ test('任务失败可查看和清除，不把未导入的页面标成已译', as
   await api('jobs', 'DELETE')
   assert.equal((await api('jobs')).jobs.length, 0)
 })
+
+test('作品译名仅在首次收藏时加入简中词表，不覆盖个人译名，也不影响其他语言', async (t) => {
+  const api = await isolated(t)
+  const info = await api('inspect', 'POST', { url: 'https://mangaplus.shueisha.co.jp/viewer/1000486' })
+  const b = await api('books', 'POST', info)
+  const { terms } = await api('state')
+  const name = terms.find((x) => x.source === 'Makino')
+  assert.equal(name.scope, b.seriesKey)
+  assert.equal(name.target, '玛琪诺')
+  assert.ok(terms.every((t) => t.scope === b.seriesKey && t.language === 'zh-Hans'))
+  await api('terms', 'POST', { ...name, target: '个人译名' })
+  await api('books', 'POST', info)
+  const result = (await api('state')).terms
+  assert.equal(result.length, terms.length)
+  assert.equal(result.find((t) => t.id === name.id).target, '个人译名')
+  await api('target', 'PUT', { target: 'fr' })
+  assert.equal((await api('state')).terms.length, 0)
+})
