@@ -98,6 +98,12 @@ Official readers open in an isolated guest session. Access depends on the publis
 
 </details>
 
+## Collection lettering A
+
+Desktop builds of 1.4 with the local runtime enable Collection A for Chinese drafts by default. Open a saved page, or use **More translation options → Refine chapter** to typeset existing drafts locally. Refinement makes no translation service calls. Earlier public downloads still use the original lettering.
+
+Click the Collection A control to see the cleaned background. Hold Space for the source page. Keep basic lettering on individual blocks in the editor or disable the feature in Translation settings. Printing and Save as PDF reuse the same rendered page. Review possible missing regions, fine lines and complex screentones. [Local build and verification](collection/README.md)
+
 ## Read across chapters
 
 Add chapters from the same title in order. The reader shows translations on the page. Hold Space for a quick look at the original.

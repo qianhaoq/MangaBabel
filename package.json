@@ -1,6 +1,6 @@
 {
   "name": "mangababel",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "private": true,
   "type": "module",
   "engines": {
@@ -22,6 +22,7 @@
     "dist:win": "npm run build && electron-builder --config desktop/builder.cjs --win --publish never",
     "dist:linux": "npm run build && electron-builder --config desktop/builder.cjs --linux --publish never",
     "plugin:pack": "node scripts/package-plugin.mjs",
+    "test:collection": "npm run build && node --test tests/collection.native.mjs",
     "test:desktop": "npm run build && node --test tests/*.desktop.mjs",
     "icons": "node scripts/icons.mjs",
     "test:dsh": "npm run plugin:pack && node tests/dsh.live.mjs",

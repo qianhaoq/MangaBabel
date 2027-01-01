@@ -1,3 +1,4 @@
+import { enabledFor, useEdition, type Edition } from './collection'
 import { TargetPicker } from './Settings'
 import { StoryDialog } from './StoryDialog'
 import { PolishDialog } from './PolishDialog'
@@ -44,6 +45,10 @@ import {
   ChevronUp,
   X,
   Printer,
+  Layers,
+  LockKeyhole,
+  LockOpen,
+  WandSparkles,
 } from 'lucide-react'
 import {
   api,
@@ -91,6 +96,9 @@ type Action = {
   id?: string
 }
 function PageCanvas({
+  edition,
+  onEditionError,
+  clean,
   page,
   blocks,
   mode,
@@ -106,6 +114,9 @@ function PageCanvas({
   changePage,
 }: {
   page: Page
+  edition?: Edition
+  onEditionError: () => void
+  clean: boolean
   blocks: Block[]
   mode: Mode
   tool: string
@@ -127,7 +138,7 @@ function PageCanvas({
   const [loaded, setLoaded] = useState(false)
   const [expanded, setExpanded] = useState('')
   const selectedIndex = blocks.findIndex((b) => b.id === expanded)
-  const card = mode === 'chinese' ? blocks[selectedIndex] : undefined
+  const card = mode === 'chinese' && !clean ? blocks[selectedIndex] : undefined
   useEffect(() => {
     setExpanded('')
   }, [mode])
@@ -258,7 +269,36 @@ function PageCanvas({
               <Spinner />
             </span>
           )}
+          {mode === 'chinese' && edition && (
+            <>
+              <img
+                className="edition-image"
+                onError={onEditionError}
+                draggable="false"
+                src={clean ? edition.background : edition.src}
+                alt={clean ? '精修底图' : '收藏级汉化 第 ' + page.idx + ' 页'}
+              />
+              {!clean &&
+                edition.hotspots.map(({ index, box, angle }) => {
+                  const b = blocks[index - 1]
+                  return (
+                    b && (
+                      <button
+                        key={b.id}
+                        className="ink-zh edition-hotspot"
+                        style={{ ...rectStyle(box), rotate: angle ? angle + 'deg' : undefined }}
+                        title="点击放大查看原文和译文"
+                        aria-expanded={card?.id === b.id}
+                        aria-label={'放大对白 · ' + b.zh}
+                        onClick={() => setExpanded(expanded === b.id ? '' : b.id)}
+                      />
+                    )
+                  )
+                })}
+            </>
+          )}
           {mode === 'chinese' &&
+            !edition &&
             lettering.map((b) => (
               <InkText
                 target={page.target}
@@ -271,6 +311,10 @@ function PageCanvas({
                 open={card?.id === b.id}
                 expand={() => setExpanded(expanded === b.id ? '' : b.id)}
               />
+            ))}
+          {isEdit &&
+            edition?.unboxed?.map((area, i) => (
+              <span className="edition-gap" aria-hidden="true" key={i} style={rectStyle(area)} />
             ))}
           {isEdit &&
             blocks.map((b, i) => {
@@ -407,11 +451,24 @@ export function Reader({
   const live = s.jobs.find(
     (j) => j.bookId === b.id && (j.target || 'zh-Hans') === s.settings.target && jobLive(j)
   )
-  const livePage = live && (live.mode === 'chapter' || live.page === idx)
+  const livePage = live && (live.mode === 'chapter' || live.mode === 'edition' || live.page === idx)
   const completed = s.jobs.find(
     (j) => j.bookId === b.id && (j.target || 'zh-Hans') === s.settings.target && !jobLive(j)
   )
   const ready = !!page?.translatedAt
+  const collection = !!enabledFor(s)
+  const {
+    pending,
+    edition,
+    error: editionError,
+    onFailure: onEditionError,
+  } = useEdition(
+    b.id,
+    page,
+    collection && !dirty && page?.idx === idx && page.target === s.settings.target && mode !== 'original'
+  )
+  const [cleanPage, showClean] = useState<Edition>()
+  const clean = !!edition && edition === cleanPage && mode === 'chinese' && !focus
   const canPolish = blocks.some((bl) => bl.text.trim() && bl.zh.trim())
   const polishBusy = !!live || !!textJob || saving || loading || !page
   const total = b.total || 1
@@ -509,9 +566,16 @@ export function Reader({
     if (!completed || seenJobs.current.has(completed.id)) return
     seenJobs.current.add(completed.id)
     if (completed.status === 'completed')
-      a.notice(completed.mode === 'chapter' ? '整话翻译已完成' : '翻译已完成')
+      a.notice(
+        completed.mode === 'edition'
+          ? completed.message
+          : completed.mode === 'chapter'
+            ? '整话翻译已完成'
+            : '翻译已完成'
+      )
     if (completed.status === 'failed') a.notice(completed.error || '翻译失败', 'error')
-    if (!dirty && (completed.mode === 'chapter' || completed.page === idx)) reload((n) => n + 1)
+    if (!dirty && (completed.mode === 'chapter' || completed.mode === 'edition' || completed.page === idx))
+      reload((n) => n + 1)
   }, [completed, idx, dirty])
   useEffect(() => {
     if (!live || live.mode !== 'chapter' || !live.done) return
@@ -553,9 +617,17 @@ export function Reader({
         version: page.version,
         target: page.target,
       })
+      const newer = latestBlocks.current !== blocks
       try {
+        if (newer) sessionStorage.setItem(draftKey(r.page), JSON.stringify(latestBlocks.current))
         sessionStorage.removeItem(draftKey(page))
       } catch {}
+      if (newer) {
+        loadPage(r.page)
+        setPages(r.pages)
+        a.notice('已保存上一版，刚才的修改仍在校对区。')
+        return false
+      }
       apply(r)
       await a.refresh()
       a.notice('译文与位置已保存')
@@ -638,9 +710,9 @@ export function Reader({
   }
   const changeBlock = (id: string, data: Partial<Block>) =>
     setBlocks((list) => list.map((bl) => (bl.id === id ? { ...bl, ...data } : bl)))
-  const createBlock = () => {
+  const createBlock = (box: Box | null = null) => {
     const id = crypto.randomUUID()
-    setBlocks((list) => [...list, { id, text: '', zh: '', box: null }])
+    setBlocks((list) => [...list, { id, text: '', zh: '', box, ...(box ? { fixedBox: true } : {}) }])
     select(id)
     window.setTimeout(
       () => document.querySelector<HTMLTextAreaElement>('#block-' + id + ' textarea')?.focus(),
@@ -689,8 +761,7 @@ export function Reader({
         else if (mode === 'original') switchMode('chinese')
         else goBack()
       } else if (e.key.toLowerCase() === 'f') {
-        if (compare) setMode('chinese')
-        fullscreen((x) => !x)
+        toggleFocus()
       } else if (['1', '2', '3'].includes(e.key)) switchMode(modes[Number(e.key) - 1])
     }
     const onPaste = (e: ClipboardEvent) => {
@@ -733,6 +804,7 @@ export function Reader({
   }
   const toggleFocus = () => {
     if (compare) setMode('chinese')
+    showClean(undefined)
     fullscreen(!focus)
   }
   const toggleRail = () => {
@@ -880,9 +952,11 @@ export function Reader({
             <div className="r-progress">
               <span role="status" title={live.message}>
                 <Spinner size={14} />
-                {live.mode === 'chapter' ? live.done + ' / ' + live.total : '翻译中'}
+                {live.mode === 'chapter' || live.mode === 'edition'
+                  ? live.done + ' / ' + live.total
+                  : '翻译中'}
               </span>
-              <IconBtn label="停止翻译" onClick={stop}>
+              <IconBtn label={live.mode === 'edition' ? '停止精修' : '停止翻译'} onClick={stop}>
                 <X size={14} />
               </IconBtn>
             </div>
@@ -897,6 +971,15 @@ export function Reader({
                 {ready ? '校对译文' : '翻译本页'}
               </button>
               <Menu label="更多翻译选项" trigger={<ChevronDown size={15} />}>
+                {collection && b.translated > 0 && (
+                  <button
+                    disabled={loading || !page || !!live}
+                    title="仅在本机排版已保存的中文译稿"
+                    onClick={() => translate('edition')}
+                  >
+                    <WandSparkles /> 精修整话
+                  </button>
+                )}
                 {total > 1 && b.translated < total && (
                   <button disabled={loading || !page || !!live} onClick={() => translate('chapter')}>
                     <BookOpen />
@@ -978,6 +1061,9 @@ export function Reader({
           {page && page.idx === idx ? (
             <PageCanvas
               key={page.idx}
+              edition={edition}
+              onEditionError={onEditionError}
+              clean={clean}
               page={page}
               blocks={blocks}
               mode={peeking ? 'original' : mode}
@@ -1041,6 +1127,44 @@ export function Reader({
                 <List size={17} />
                 <span>目录</span>
               </button>
+              {mode === 'chinese' && !peeking && (pending || editionError || edition) && (
+                <button
+                  type="button"
+                  className={
+                    'edition-status' + (editionError ? ' fallback' : '') + (clean ? ' inspecting' : '')
+                  }
+                  aria-pressed={clean}
+                  disabled={!edition}
+                  title={
+                    editionError ||
+                    (pending
+                      ? '正在本机精修，暂时显示基础排字'
+                      : clean
+                        ? '返回汉化成稿'
+                        : '查看擦字底图 · ' +
+                          (edition?.count ? '已精修 ' + edition.count + ' 处' : '按已保存的译稿排版') +
+                          (edition?.unboxed?.length ? ' · 请在校对区查看疑似漏框' : '') +
+                          (edition?.review.length
+                            ? ' · 建议复看第 ' + edition.review.join('、') + ' 框'
+                            : ''))
+                  }
+                  onClick={() => showClean(clean ? undefined : edition)}
+                >
+                  {pending ? (
+                    <Spinner size={14} />
+                  ) : editionError ? (
+                    <TriangleAlert size={14} />
+                  ) : (
+                    <Layers size={14} />
+                  )}
+                  {!!edition?.unboxed?.length && !clean && (
+                    <i className="edition-flag" aria-label="疑似漏框" />
+                  )}
+                  <span>
+                    {pending ? '精修中' : editionError ? '基础排字' : clean ? '返回成稿' : '收藏级 A'}
+                  </span>
+                </button>
+              )}
             </div>
             <div className="pager">
               <IconBtn label="上一页" disabled={idx === 1} onClick={() => turn(idx - 1)}>
@@ -1176,8 +1300,24 @@ export function Reader({
               )}
               {cfg.provider !== 'local' && (
                 <p className="cloud-msg">
-                  将发送到 {s.providers.find((p) => p.id === cfg.provider)?.endpoint}
+                  重新翻译与框选补译将发送到 {s.providers.find((p) => p.id === cfg.provider)?.endpoint}
                 </p>
+              )}
+              {!!edition?.unboxed?.length && !livePage && (
+                <div className="overlap-notice">
+                  <ScanText size={15} aria-hidden />
+                  <span>虚线处可能有漏译</span>
+                  {edition.unboxed.map((area, i) => (
+                    <button
+                      type="button"
+                      key={i}
+                      title="添加空白译稿，不调用翻译服务"
+                      onClick={() => createBlock(area)}
+                    >
+                      补框{edition.unboxed.length > 1 ? i + 1 : ''}
+                    </button>
+                  ))}
+                </div>
               )}
               {locate !== undefined && (
                 <div className="overlap-notice">
@@ -1223,6 +1363,15 @@ export function Reader({
                             {i + 1}
                           </button>
                           <div className="block-actions">
+                            {collection && bl.box && bl.kind !== 'logo' && (
+                              <IconBtn
+                                label={bl.keepBase ? '恢复收藏级精修' : '保留基础排字'}
+                                className={bl.keepBase ? 'keep-base' : ''}
+                                onClick={() => changeBlock(bl.id, { keepBase: !bl.keepBase })}
+                              >
+                                {bl.keepBase ? <LockKeyhole size={14} /> : <LockOpen size={14} />}
+                              </IconBtn>
+                            )}
                             <IconBtn
                               label={vertical ? '切为横排' : '切为竖排'}
                               className="flow-btn"
@@ -1353,7 +1502,7 @@ export function Reader({
                 </div>
               )}
               {!!page && !livePage && (
-                <button className="add-block" onClick={createBlock}>
+                <button className="add-block" onClick={() => createBlock()}>
                   <Plus size={15} />
                   添加对白
                 </button>

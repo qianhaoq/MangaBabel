@@ -90,6 +90,8 @@ export function normalizeBlocks(input) {
         ...(b?.fixedFlow === true ? { fixedFlow: true } : {}),
         ...(b?.fixedBox === true ? { fixedBox: true } : {}),
         ...(b?.solid === true ? { solid: true } : {}),
+        ...(b?.keepBase === true ? { keepBase: true } : {}),
+        ...(b?.allowRegroup === true ? { allowRegroup: true } : {}),
         bg: /^#[a-f0-9]{6}$/i.test(b?.bg) ? b.bg : '#ffffff',
       }
       return {
@@ -615,6 +617,8 @@ export async function runModel({
     delete b.fixedFlow
     delete b.fixedBox
     delete b.solid
+    delete b.keepBase
+    delete b.allowRegroup
     b.bg = '#ffffff'
     b.vertical = false
   }

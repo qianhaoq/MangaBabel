@@ -9,5 +9,5 @@ export default defineConfig({
       deny: ['.env', '.env.*', '*.{crt,pem}', '**/.git/**', '**/data/**', '**/.work/**', '**/*.sqlite*'],
     },
   },
-  build: { outDir: 'build/ui', target: 'es2022' },
+  build: { rollupOptions: { input: ['index.html', 'plate.html'] }, outDir: 'build/ui', target: 'es2022' },
 })

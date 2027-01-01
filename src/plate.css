@@ -1,0 +1,41 @@
+html,
+body,
+#plate,
+#plate .paper {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent !important;
+  box-shadow: none;
+  overflow: hidden;
+}
+*,
+*::before,
+*::after {
+  animation: none !important;
+  transition: none !important;
+}
+body.src .ink-zh,
+body.src .retouched,
+body.text .retouched,
+body.text .page-img,
+body.paper-only .letter-stack {
+  visibility: hidden !important;
+}
+body.text .ink-zh {
+  background: transparent !important;
+}
+#plate .ink-zh {
+  pointer-events: none;
+}
+/* Avoid the synthetic bold of the hand face combined with the bold stroke
+   used in small shouted dialogue. Closed counters can change the character. */
+.ink-zh.collection-type[data-kind='paper'][data-face='hand']:not(.graphic-note) {
+  font-synthesis: none;
+  -webkit-text-stroke: min(0.011em, 0.42px) currentColor;
+  font-weight: 500;
+}
+/* Keep vocal emphasis while retaining the white gaps in dense strokes. */
+.ink-zh.collection-type[data-kind='paper'][data-face='hand']:is(.shout, .heavy):not(.graphic-note) {
+  -webkit-text-stroke-width: min(0.021em, 0.88px);
+}

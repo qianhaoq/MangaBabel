@@ -247,6 +247,7 @@ function App() {
       return j
     }
     if (
+      mode !== 'edition' &&
       state.settings.provider !== 'local' &&
       !state.providers.find((p) => p.id === state.settings.provider)?.ready
     ) {
