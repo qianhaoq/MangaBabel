@@ -329,11 +329,24 @@ export function Tasks({ state: s, actions: a }: Props) {
                   {j.title} · {j.chapter}
                 </b>
                 <p>
-                  {j.mode === 'chapter'
-                    ? '整话翻译'
-                    : (j.mode === 'region' ? '框选' : '单页') + '翻译 · 第 ' + j.page + ' 页'}{' '}
+                  {j.mode === 'edition'
+                    ? '整话精修'
+                    : j.mode === 'chapter'
+                      ? '整话翻译'
+                      : (j.mode === 'region' ? '框选' : '单页') + '翻译 · 第 ' + j.page + ' 页'}{' '}
                   · {s.languages[target]} · {engineName({ model: j.engine })} · {timeText(j.createdAt)}
                 </p>
+                {!!j.rendered && (
+                  <p>
+                    本机排版 {j.rendered} 页 · 其中精修 {j.retouched || 0} 处
+                    {j.preserved ? ' · 无字框 ' + j.preserved + ' 页' : ''}
+                  </p>
+                )}
+                {!!j.inspectPages?.length && <p>疑似还有原文未框选 · 第 {j.inspectPages.join('、')} 页</p>}
+                {!!j.reviewPages?.length && <p>建议复看插画和网点 · 第 {j.reviewPages.join('、')} 页</p>}
+                {!!j.fallbackPages?.length && (
+                  <p className="form-error">已保留基础排字 · 第 {j.fallbackPages.join('、')} 页</p>
+                )}
                 {working && <progress value={j.done} max={j.total} />}
                 {j.error && <p className="form-error">{j.error}</p>}
               </div>
@@ -345,7 +358,7 @@ export function Tasks({ state: s, actions: a }: Props) {
                 ) : (
                   <CircleX size={15} />
                 )}
-                {j.message} {j.mode === 'chapter' && j.done + ' / ' + j.total}
+                {j.message} {(j.mode === 'chapter' || j.mode === 'edition') && j.done + ' / ' + j.total}
               </div>
               <div className="job-btns">
                 {working ? (

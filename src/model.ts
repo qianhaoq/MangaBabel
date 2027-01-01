@@ -69,6 +69,8 @@ export type Block = {
   voice?: string
   fixedBox?: boolean
   solid?: boolean
+  keepBase?: boolean
+  allowRegroup?: boolean
 }
 export type Brief = {
   idx: number
@@ -90,7 +92,13 @@ export type Job = {
   id: string
   target: string
   bookId: string
-  mode: 'page' | 'region' | 'chapter'
+  mode: 'page' | 'region' | 'chapter' | 'edition'
+  rendered?: number
+  retouched?: number
+  preserved?: number
+  fallbackPages?: number[]
+  reviewPages?: number[]
+  inspectPages?: number[]
   title: string
   chapter: string
   engine: string
@@ -113,6 +121,7 @@ export type Settings = {
   provider: string
   model: string
   tone: 'natural' | 'literal' | 'lively'
+  collection?: boolean
   sfx: boolean
   review?: boolean
 }
@@ -149,6 +158,7 @@ export type Bridge = {
   open: boolean
 }
 export type State = {
+  collection?: { available: boolean; revision: string }
   languages: Record<string, string>
   secureStorage: boolean
   vaultWarning: string

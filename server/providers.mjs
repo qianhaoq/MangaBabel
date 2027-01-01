@@ -48,6 +48,7 @@ export const settingsDefault = {
   tone: 'literal',
   sfx: false,
   review: true,
+  collection: true,
   visionModel: '',
 }
 
@@ -102,6 +103,7 @@ export function config(input = {}) {
     tone: ['natural', 'literal', 'lively'].includes(input.tone) ? input.tone : settingsDefault.tone,
     sfx: !!input.sfx,
     review: input.review !== false,
+    collection: input.collection !== false,
   }
 }
 export const endpointFor = (cfg) =>

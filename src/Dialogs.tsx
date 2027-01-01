@@ -400,7 +400,7 @@ export function Dialogs(props: Props) {
     case 'updates':
       return <Updates books={s.books} folder={d.folder} actions={a} />
     case 'print':
-      return <PrintDialog book={d.book} actions={a} />
+      return <PrintDialog book={d.book} actions={a} state={s} />
     case 'book':
       return <Edit b={d.book} actions={a} state={s} />
     case 'chapters':

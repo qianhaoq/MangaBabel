@@ -207,7 +207,14 @@ test('本机只补译缺失的句子，按编号还原校对顺序，并排除�
     if (type === 'image')
       return {
         blocks: [
-          { text: 'FIRST', zh: '第一句', box: [670, 240, 820, 360], fixedBox: true },
+          {
+            text: 'FIRST',
+            zh: '第一句',
+            box: [670, 240, 820, 360],
+            fixedBox: true,
+            keepBase: true,
+            allowRegroup: true,
+          },
           { text: 'SECOND', zh: '', box: [120, 240, 280, 360] },
           { text: 'Read this way →', zh: '从这边看', box: [14, 22, 106, 54] },
         ],
@@ -224,6 +231,7 @@ test('本机只补译缺失的句子，按编号还原校对顺序，并排除�
     }
   })
   const result = await runModel({ book: plusBook, settings: offline, image: panel })
+  assert.ok(result.every((b) => !b.keepBase && !b.allowRegroup))
   assert.deepEqual(
     result.map((r) => [r.text, r.zh, r.fixedBox]),
     [

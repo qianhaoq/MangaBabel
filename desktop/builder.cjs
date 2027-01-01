@@ -9,10 +9,22 @@ module.exports = {
   asar: true,
   asarUnpack: ['node_modules/@img/**/*', 'node_modules/sharp/**/*'],
   npmRebuild: false,
-  extraResources: ['THIRD_PARTY_NOTICES.txt'],
+  extraResources: [
+    'THIRD_PARTY_NOTICES.txt',
+    { from: 'collection', to: 'collection', filter: ['*.py', '*.json', '*.txt', 'licenses/*.txt'] },
+    ...(process.env.MANGABABEL_COLLECTION_RUNTIME
+      ? [
+          {
+            from: process.env.MANGABABEL_COLLECTION_RUNTIME,
+            to: 'collection-runtime',
+            filter: ['python/**/*', 'weights/*', 'runtime.json', '!**/__pycache__/**', '!**/*.pyc'],
+          },
+        ]
+      : []),
+  ],
   files: [
     'package.json',
-    'desktop/{main,preload,guest}.cjs',
+    'desktop/{main,preload,guest,plate}.cjs',
     'desktop/vault.mjs',
     'server/*.mjs',
     'build/ui/**/*',

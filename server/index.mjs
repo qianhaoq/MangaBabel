@@ -25,9 +25,12 @@ import {
   useVault,
 } from './providers.mjs'
 import { createBridge, validDesktop } from './bridge.mjs'
-import { enqueue, cancel, inUse, ensurePage, translateText } from './jobs.mjs'
+import { createCollection } from './collection.mjs'
+import { enqueue, cancel, inUse, ensurePage, translateText, useCollection, stopJobs } from './jobs.mjs'
 
-export async function startServer({ desktopToken, vault, openBook, notify } = {}) {
+export async function startServer({ desktopToken, vault, openBook, notify, collectionOptions } = {}) {
+  const collection = createCollection(collectionOptions)
+  useCollection(collection)
   useVault(vault)
   const port = desktopToken ? 0 : Number(process.env.PORT || 4317)
   const dev = !desktopToken && process.argv.includes('--dev')
@@ -76,6 +79,7 @@ export async function startServer({ desktopToken, vault, openBook, notify } = {}
     catalog,
     languages,
     settings: store.settings(),
+    collection: collection.status,
     lastCloudProvider: store.getPref('lastCloudProvider', 'deepseek'),
     providers: choices(),
     desktop: !!desktopToken,
@@ -121,9 +125,33 @@ export async function startServer({ desktopToken, vault, openBook, notify } = {}
       if (method === 'DELETE' && !sub) {
         check(!inUse(id), '请先停止此漫画的翻译任务。', 409)
         store.deleteBook(id)
+        await collection.purge(id)
         return ok()
       }
       if (method === 'PATCH' && !sub) return ok(store.patchBook(id, await body(req)))
+      if (sub === 'edition') {
+        if (method === 'POST') {
+          const { target, version } = await body(req)
+          const ctrl = new AbortController()
+          res.on('close', () => {
+            if (!res.writableEnded) ctrl.abort()
+          })
+          return ok(await collection.render(id, idx, target, version, ctrl.signal))
+        }
+        if (method === 'GET') {
+          const params = url.searchParams
+          const data = await collection.image(
+            id,
+            idx,
+            params.get('target'),
+            Number(params.get('v')),
+            params.get('key'),
+            params.get('layer') || 'result'
+          )
+          header(res, 200, 'image/png')
+          return res.end(data)
+        }
+      }
       if (sub === 'thumbs' && method === 'GET') return photo(await store.thumbnail(id, idx))
       if (sub === 'images' && method === 'GET') return photo(store.imageBytes(id, idx))
       if (sub === 'images' && method === 'POST') {
@@ -357,8 +385,7 @@ export async function startServer({ desktopToken, vault, openBook, notify } = {}
     closed = true
     server.close()
     server.closeAllConnections()
-    await bridge.disable()
-    await stopReader()
+    await Promise.all([stopJobs(), collection.close(), bridge.disable(), stopReader()])
     await vite?.close()
     store.db.close()
   }

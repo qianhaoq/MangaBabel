@@ -15,12 +15,15 @@ if (
 const work = path.join(root, 'build', 'cross')
 fs.mkdirSync(work, { recursive: true })
 const stage = fs.mkdtempSync(path.join(work, platform + '-' + arch + '-'))
+const env = { ...process.env }
+if (platform !== 'darwin' || arch !== 'arm64') delete env.MANGABABEL_COLLECTION_RUNTIME
 function run(args) {
-  execFileSync(process.execPath, args, { cwd: stage, stdio: 'inherit' })
+  execFileSync(process.execPath, args, { cwd: stage, stdio: 'inherit', env })
 }
 try {
   for (const file of [
     'desktop',
+    'collection',
     'server',
     'build/ui',
     'package.json',
