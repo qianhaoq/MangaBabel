@@ -24,7 +24,7 @@ For web UI development, run `npm run dev`. For the prebuilt UI, run `npm run bui
 | `npm run test:e2e` | Chrome desktop and touch layouts, cover framing, zoom, selective polishing, CBZ import, editing, backup and print. Requires Chrome or `CHROME_PATH` |
 | `npm run test:desktop` | A visible desktop session using a fresh profile and a test model server, followed by a restart. Set `MANGABABEL_EXE` to run against a packaged executable |
 | `npm run test:local` | Live dialogue polishing and English and Japanese translation using an installed Ollama vision model named `qwen4` |
-| `npm run test:dsh` | Packs and installs the plugin in a temporary DSH profile, checks all ten tools and denied writes, translates a line with the offline fixture, verifies preferences and uninstalls the plugin |
+| `npm run test:dsh -- --offline` | Packs and installs the plugin in a temporary DSH profile, checks all ten tools and denied writes, translates a line with the offline fixture, verifies preferences and uninstalls the plugin |
 
 ### DSH compatibility
 
@@ -33,10 +33,10 @@ Use Node.js 24.24.0 and pnpm 11.28.5 for the plugin checks. The CLI path is expl
 ```sh
 npm install --prefix .cache/dsh --ignore-scripts --no-audit --no-fund @deepseek-ai/dsh@0.4.0-rc.2
 export DSH_BIN="$PWD/.cache/dsh/node_modules/.bin/dsh"
-npm run test:dsh
+npm run test:dsh -- --offline
 ```
 
-The CLI must report the SDK version pinned in `plugin/package.json`. By default the test uses the path returned by `npm pack --json`. Set `DSH_PACKAGE` to an exact archive path to replay a release. PRs and manual runs also use a read-only workflow with an isolated npm host. Its `test:dsh-compat` step requires the selected version, package and receipt path, with only loopback networking. Review the workflow summary and JSON artifact before expanding the range.
+The offline run starts a temporary loopback model and verifies the translation request. Omit `--offline` to exercise the locally installed Ollama model. The CLI must report the SDK version pinned in `plugin/package.json`. By default the test uses the path returned by `npm pack --json`. Set `DSH_PACKAGE` to an exact archive path to replay a release. PRs and manual runs also use a read-only workflow with an isolated npm host. Its `test:dsh-compat` step requires the selected version, package and receipt path, with only loopback networking. Review the workflow summary and JSON artifact before expanding the range.
 
 ### Desktop checks
 
