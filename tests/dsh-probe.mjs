@@ -14,12 +14,44 @@ export function apply(ctx) {
       .map((t) => t.name)
       .filter((n) => n.startsWith('manga_'))
     assert.equal(names.length, 10, names.join())
-    const run = async (name, args = {}) =>
-      JSON.parse(await ctx.tools.get('manga_' + name).execute(args, { signal: AbortSignal.timeout(120000) }))
+    assert.deepEqual(
+      names.sort(),
+      [
+        'add',
+        'job',
+        'library',
+        'open',
+        'options',
+        'page',
+        'preferences',
+        'status',
+        'translate',
+        'translate_text',
+      ].map((name) => 'manga_' + name)
+    )
+    let seq = 0
+    const run = async (name, args = {}) => {
+      const id = 'manga-probe-' + ++seq
+      const batch = await ctx.tools.execute({
+        calls: [{ type: 'tool-call', id, name: 'manga_' + name, arguments: JSON.stringify(args) }],
+        signal: AbortSignal.timeout(120000),
+      })
+      assert.equal(batch.results.length, 1)
+      assert.equal(batch.results[0].callId, id)
+      const { result } = batch.results[0]
+      if (result.isError) throw new Error(result.error.message)
+      return JSON.parse(result.value)
+    }
     const options = await run('options')
     assert.ok(options.languages.fr)
     const initial = await run('status')
     assert.equal(initial.target, 'zh-Hans')
+    assert.equal(initial.write, false)
+    const before = await run('library')
+    await assert.rejects(run('add', { url: 'https://example.invalid/blocked' }), /允许 DSH 添加漫画/)
+    assert.deepEqual(await run('library'), before)
+    await assert.rejects(run('preferences', { target: 'fr', confirm: false }), /需要用户明确确认/)
+    assert.equal((await run('status')).target, initial.target)
     const [book] = await run('library', { query: '夜邮' })
     const page = await run('page', { id: book.id })
     assert.equal(page.dialogue.length, 4)

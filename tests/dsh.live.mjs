@@ -6,28 +6,34 @@ import assert from 'node:assert/strict'
 import { startWorkspace } from './server-helper.mjs'
 import { startDesktopProbe } from './dsh-desktop-helper.mjs'
 import { pause, root } from '../server/common.mjs'
+import { packPlugin } from '../scripts/package-plugin.mjs'
+
+const compat = process.argv.includes('--compat')
+const { DSH_BIN: dsh, DSH_VERSION, DSH_PACKAGE, DSH_COMPAT_RECEIPT } = process.env
+assert.ok(dsh && path.isAbsolute(dsh), 'Set DSH_BIN to an absolute DSH CLI path.')
+if (compat) assert.ok(DSH_PACKAGE && DSH_VERSION && DSH_COMPAT_RECEIPT, 'Missing DSH probe inputs')
+const manifest = JSON.parse(await fs.readFile(path.join(root, 'plugin/package.json'), 'utf8'))
+const archive = DSH_PACKAGE ? path.resolve(DSH_PACKAGE) : packPlugin()
+await fs.access(archive)
 
 const binary = process.env.MANGABABEL_EXE
 const service = binary ? await startDesktopProbe(binary) : await startWorkspace({ empty: false })
 const home = path.join(service.dir, 'dsh')
 const env = { ...process.env, DSH_HOME: home, MANGABABEL_DSH_BRIDGE: path.join(service.dir, 'test-dsh.json') }
 for (const k of Object.keys(env)) if (/API_KEY|TOKEN|ELECTRON_RUN_AS_NODE/.test(k)) delete env[k]
-const dsh = process.env.DSH_BIN || 'dsh'
-let child
+env.DSH_AGENTS_HOME = path.join(home, 'agents')
+env.DSH_TELEMETRY_DISABLED = '1'
+const cli = (...args) =>
+  execFileSync(dsh, args, { env, cwd: home, encoding: 'utf8', maxBuffer: 8 * 1024 * 1024 })
+let child, host, installed
 try {
-  if (!binary) await service.request('bridge', 'PUT', { enabled: true, translate: true, preferences: true })
   await fs.mkdir(home)
-  execFileSync(
-    dsh,
-    [
-      'plugin',
-      '--profile',
-      'web',
-      'add',
-      process.env.DSH_PACKAGE || path.resolve(root, 'release', 'dsh-mangababel-1.0.0.tgz'),
-    ],
-    { env, cwd: home, stdio: 'pipe' }
-  )
+  host = cli('--version').trim()
+  assert.equal(host, DSH_VERSION || manifest.devDependencies['@deepseek-ai/dsh-tools'], 'Unexpected DSH host')
+  if (!binary) await service.request('bridge', 'PUT', { enabled: true, translate: true, preferences: true })
+  cli('plugin', '--profile', 'web', 'add', archive)
+  installed = true
+  assert.match(cli('--profile', 'web', '--dump-config'), /dsh-mangababel/)
   const patch = path.join(home, 'verify.yml')
   await fs.writeFile(
     patch,
@@ -53,7 +59,10 @@ try {
       break
     } catch {}
   }
-  assert(result, errors.slice(-900) || 'DSH host did not finish the probe.')
+  assert(
+    result,
+    errors.replace(/token=[^\s]+/g, 'token=<redacted>').slice(-900) || 'DSH host did not finish the probe.'
+  )
   assert(!result.error, result.error)
   const state = binary ? await service.state() : await service.request('state')
   assert.equal(state.settings.target, 'zh-Hant')
@@ -69,15 +78,32 @@ try {
     console.log('桌面端通过 DSH 整页翻译，切换历史译稿后重启，偏好与法语译稿保留。')
   }
 } finally {
-  if (child && child.exitCode === null && child.signalCode === null) {
-    const closed = once(child, 'exit')
-    child.kill('SIGTERM')
-    const timer = setTimeout(() => child.kill('SIGKILL'), 4000)
-    try {
-      await closed
-    } finally {
-      clearTimeout(timer)
+  try {
+    if (child && child.exitCode === null && child.signalCode === null) {
+      const closed = once(child, 'exit')
+      child.kill('SIGTERM')
+      const timer = setTimeout(() => child.kill('SIGKILL'), 4000)
+      try {
+        await closed
+      } finally {
+        clearTimeout(timer)
+      }
     }
+    if (installed) {
+      cli('plugin', '--profile', 'web', 'remove', manifest.name)
+      assert.doesNotMatch(cli('--profile', 'web', '--dump-config'), /dsh-mangababel/)
+    }
+  } finally {
+    await service.close()
   }
-  await service.close()
+}
+if (compat) {
+  await fs.writeFile(
+    DSH_COMPAT_RECEIPT,
+    JSON.stringify({
+      host,
+      checks: ['tools', 'library', 'permissions', 'translation', 'preferences', 'remove'],
+    }),
+    { flag: 'wx' }
+  )
 }
