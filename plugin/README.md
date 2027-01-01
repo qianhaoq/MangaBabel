@@ -1,6 +1,6 @@
 # 漫画塔 · MangaBabel for DSH
 
-通过 DeepSeek Harness 使用本机的漫画塔书架和翻译设置。需要同一台电脑上的 [MangaBabel](https://github.com/qianhaoq/MangaBabel) 1.0 和 DSH 0.4 系列。已在 0.4.0-rc.2 测试。
+通过 DeepSeek Harness 使用本机的漫画塔书架和翻译设置。需要同一台电脑上的 [MangaBabel](https://github.com/qianhaoq/MangaBabel) 1.0 和 DSH 0.4 系列。已验证宿主为 `0.4.0-rc.2`，需要 Node.js `^24.22.3 || >=26.13.1`。当前源码声明 `>=0.4.0-rc.2 <0.5.0-0`，不包含 0.5 的预发布版本。
 
 ## 安装
 
@@ -42,6 +42,6 @@ dsh web
 
 ## English
 
-Install the bundle with the command above, restart the selected DSH profile, then enable DSH in the desktop app on the same machine. The bridge is read-only by default. Grant separate permissions for bookmarks, billable translations and preference changes. Desktop credentials are never passed to the plugin. Titles and dialogue may enter the DSH model context. Use only trusted profiles. See the [English guide](https://github.com/qianhaoq/MangaBabel/blob/main/README.en.md).
+The tested host is DSH `0.4.0-rc.2` with Node.js `^24.22.3 || >=26.13.1`. Install the bundle with the command above, restart the selected DSH profile, then enable DSH in the desktop app on the same machine. The bridge is read-only by default. Grant separate permissions for bookmarks, billable translations and preference changes. Desktop credentials are never passed to the plugin. Titles and dialogue may enter the DSH model context. Use only trusted profiles. See the [English guide](https://github.com/qianhaoq/MangaBabel/blob/main/README.en.md).
 
 MIT · [DeepSeek Harness plugin format](https://github.com/deepseek-ai/deepseek-harness/blob/master/docs/user/develop/basic/publish.zh.md)

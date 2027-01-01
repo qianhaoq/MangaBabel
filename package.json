@@ -24,7 +24,8 @@
     "plugin:pack": "node scripts/package-plugin.mjs",
     "test:desktop": "npm run build && node --test tests/*.desktop.mjs",
     "icons": "node scripts/icons.mjs",
-    "test:dsh": "npm run plugin:pack && node tests/dsh.live.mjs",
+    "test:dsh": "node tests/dsh.live.mjs",
+    "test:dsh-compat": "node tests/dsh.live.mjs --compat",
     "cross": "node scripts/cross-pack.mjs",
     "notices": "node scripts/notices.mjs"
   },
@@ -46,6 +47,7 @@
     "prettier": "^3.10.3",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
+    "semver": "7.8.6",
     "typescript": "^7.1.2",
     "vite": "^8.4.6"
   },
