@@ -15,6 +15,23 @@ async function isolated(t) {
   return s.request
 }
 
+test('清理精修目录失败时保留漫画和译稿，修正权限或路径后可重新删除', async (t) => {
+  const s = await startWorkspace()
+  t.after(() => s.close())
+  const book = await s.request('books', 'POST', { title: '清晨' })
+  const url = 'books/' + book.id
+  const { page } = await s.request(url + '/images', 'POST', img)
+  const blocks = [{ text: 'quiet', zh: '安静', box: [50, 100, 230, 260] }]
+  await s.request(url + '/pages/1', 'PUT', { version: page.version, target: page.target, blocks })
+  const root = path.join(s.dir, 'editions')
+  await fs.writeFile(root, 'not a directory')
+  await assert.rejects(s.request(url, 'DELETE'), status(500))
+  assert.equal((await s.request(url + '/translations')).pages[0].blocks[0].zh, '安静')
+  await fs.unlink(root)
+  await s.request(url, 'DELETE')
+  assert.equal((await s.request('state')).books.length, 0)
+})
+
 test('书签去重、收藏夹迁移、阅读进度和译稿不会被重复导入覆盖', async (t) => {
   const api = await isolated(t)
   assert.equal((await api('state')).books.length, 0)

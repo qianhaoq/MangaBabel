@@ -29,7 +29,7 @@ import { createCollection } from './collection.mjs'
 import { enqueue, cancel, inUse, ensurePage, translateText, useCollection, stopJobs } from './jobs.mjs'
 
 export async function startServer({ desktopToken, vault, openBook, notify, collectionOptions } = {}) {
-  const collection = createCollection(collectionOptions)
+  const collection = createCollection({ ...collectionOptions, desktop: !!desktopToken })
   useCollection(collection)
   useVault(vault)
   const port = desktopToken ? 0 : Number(process.env.PORT || 4317)
@@ -124,8 +124,10 @@ export async function startServer({ desktopToken, vault, openBook, notify, colle
       if (method === 'GET' && !sub) return ok({ book: b, pages: store.pageList(id) })
       if (method === 'DELETE' && !sub) {
         check(!inUse(id), '请先停止此漫画的翻译任务。', 409)
-        store.deleteBook(id)
-        await collection.purge(id)
+        await collection.purge(id, () => {
+          check(!inUse(id), '请先停止此漫画的翻译任务。', 409)
+          store.deleteBook(id)
+        })
         return ok()
       }
       if (method === 'PATCH' && !sub) return ok(store.patchBook(id, await body(req)))

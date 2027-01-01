@@ -118,6 +118,25 @@ test('原生收藏级渲染，奇数尺寸、并发复用、失效和图层损�
   assert.equal(a.hotspots.length, 1)
   assert.deepEqual(inputs.size, [621, 899])
   assert.deepEqual(inputs.bg, [621, 899])
+  const rootDir = path.join(home, 'library', 'editions', revision, id)
+  const ready = path.join(rootDir, '1-zh-Hans', a.key, 'ready.json')
+  const manifest = JSON.parse(await fs.readFile(ready, 'utf8'))
+  delete manifest.hotspots
+  await fs.writeFile(ready, JSON.stringify(manifest))
+  const repaired = await win.evaluate(
+    async ({ id, target, version }) => {
+      const result = await fetch('/api/books/' + id + '/edition/1', {
+        method: 'POST',
+        headers: { 'X-MangaBabel': '1', 'Content-Type': 'application/json' },
+        body: JSON.stringify({ target, version }),
+      })
+      return result.json()
+    },
+    { id, target: a.target, version: a.version }
+  )
+  assert.equal(repaired.cached, false)
+  assert.deepEqual(repaired.hotspots, a.hotspots)
+  assert.deepEqual(repaired.review, a.review)
   const open = () =>
     win.evaluate((id) => {
       location.hash = '#/read/' + id + '?p=1&mode=chinese'
@@ -140,7 +159,6 @@ test('原生收藏级渲染，奇数尺寸、并发复用、失效和图层损�
   await button('退出专注阅读').click()
   // Simulate a same-length damaged background only. The page must fall back
   // to live lettering without mutating the draft or exposing a broken plate.
-  const rootDir = path.join(home, 'library', 'editions', revision, id)
   const layer = path.join(rootDir, '1-zh-Hans', a.key, 'paper.png')
   const data = await fs.readFile(layer)
   data[data.length - 1] ^= 1
