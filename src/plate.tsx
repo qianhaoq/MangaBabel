@@ -4,6 +4,7 @@ import { flushSync } from 'react-dom'
 import { createRoot } from 'react-dom/client'
 import type { Page } from './model'
 import { InkText, useLettering } from './InkText'
+import { noteOverlaps } from './lettering'
 import './style.css'
 import './reader.css'
 import './preferences.css'
@@ -18,13 +19,27 @@ function Native({ page }: { page: Input }) {
   const paper = useRef<HTMLDivElement>(null)
   const { width, height, target, blocks, src } = page
   const aspect = height / width
-  const { lettering, notes, measured } = useLettering(paper, blocks, target, aspect, src, !page.classic)
+  const { lettering, notes, measured, pauses } = useLettering(
+    paper,
+    blocks,
+    target,
+    aspect,
+    src,
+    !page.classic
+  )
   return (
-    <div ref={paper} className="paper" style={{ width, height }} data-measured={measured ? '1' : '0'}>
+    <div
+      ref={paper}
+      className="paper"
+      style={{ width, height }}
+      data-measured={measured ? '1' : '0'}
+      data-unplaced={notes.unplaced.size}
+    >
       <img className="page-img" alt="" src={src} />
       {lettering.map((b) => (
         <InkText
           printed={!page.classic}
+          preservePause={pauses.has(b.id)}
           key={b.id}
           line={b}
           width={width}
@@ -45,10 +60,12 @@ function dimensions(el: Element) {
   return [x, y, width, height].map((v) => Number(v.toFixed(3)))
 }
 function measure(page: Input) {
+  if (document.querySelector('.paper')?.getAttribute('data-unplaced') !== '0')
+    throw Error('no safe annotation position')
   const eligible = page.blocks.flatMap((b, index) => (b.box && b.zh.trim() ? [index] : []))
   const nodes = [...document.querySelectorAll<HTMLElement>('.ink-zh')]
   if (eligible.length !== nodes.length) throw Error('incomplete plate')
-  return nodes.map((el, i) => {
+  const measured = nodes.map((el, i) => {
     const index = eligible[i],
       b = page.blocks[index]
     if (b.id !== el.dataset.inkId) throw Error('stale text')
@@ -75,6 +92,7 @@ function measure(page: Input) {
     const face = el.dataset.face || b.face || 'gothic'
     const locked = !!(
       b.keepBase ||
+      b.fixedFill ||
       graphic ||
       original ||
       !b.text ||
@@ -105,12 +123,26 @@ function measure(page: Input) {
       graphic,
       original,
       locked,
-      manual: !!b.keepBase,
+      // Older suggested solid captions may have an interrupted colour edge.
+      // Only an explicit user fill or a full lock forbids restoring it.
+      manual: !!(b.keepBase || b.fixedFill),
       // Treat tilted solid document labels as a group only if the author allowed it.
       allowRegroup: !!b.allowRegroup,
       ...(graphic ? { sourceBox: b.box } : {}),
     }
   })
+  if (!page.classic) {
+    for (const note of measured) {
+      if (!note.graphic || note.manual) continue
+      for (const fixed of measured) {
+        if (fixed === note || !(fixed.manual || page.blocks[Number(fixed.key) - 1].fixedBox)) continue
+        // Never certify a fallback placement that covers a manual plate.
+        if (noteOverlaps(note.box, fixed.box, fixed.angle, page.height / page.width))
+          throw Error('annotation covers locked lettering')
+      }
+    }
+  }
+  return measured
 }
 async function paint(page: Input) {
   const key = ++generation

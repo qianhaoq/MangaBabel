@@ -38,7 +38,8 @@ export function useLettering(
     target: string
     src: string
     lettering: Block[]
-    notes: Map<string, Box>
+    notes: ReturnType<typeof graphicNotes>
+    pauses: Set<string>
   }>()
   useLayoutEffect(() => {
     const image = paper.current?.querySelector<HTMLImageElement>('.page-img')
@@ -121,11 +122,19 @@ export function useLettering(
         const placement = lettering.some((b) => b.kind === 'effect' || b.kind === 'display')
           ? notePlacement(scan ?? ctx.getImageData(0, 0, width, height), inPlace, lettering)
           : undefined
-        return { lettering, notes: graphicNotes(lettering, target, aspect, placement, inPlace, base?.notes) }
+        const pauses = new Set(
+          inPlace ? lettering.filter((b) => equivalentPause(b, scan)).map((b) => b.id) : []
+        )
+        return {
+          lettering,
+          pauses,
+          notes: graphicNotes(lettering, target, aspect, placement, inPlace, base?.notes),
+        }
       }
       // A manual lock includes the position chosen by the original page-wide
       // layout. Reserve it before placing any neighbouring refined labels.
-      const base = inPlace && blocks.some((b) => b.keepBase) ? calculate(false) : undefined
+      const base =
+        inPlace && blocks.some((b) => b.keepBase || b.fixedBox || b.fixedFill) ? calculate(false) : undefined
       setPlan({ measured: true, blocks, src, target, ...calculate(inPlace, base) })
     }
     if (image.complete) check()
@@ -135,13 +144,19 @@ export function useLettering(
   return useMemo(() => {
     if (plan?.blocks === blocks && plan.src === src && plan.target === target) return plan
     const lettering = separateDeliveries(blocks)
-    return { measured: false, lettering, notes: graphicNotes(lettering, target, aspect) }
+    return {
+      measured: false,
+      lettering,
+      pauses: new Set<string>(),
+      notes: graphicNotes(lettering, target, aspect),
+    }
   }, [blocks, plan, target, aspect, src])
 }
 
 export function InkText({
   line: b,
   printed = false,
+  preservePause = false,
   note,
   target,
   width,
@@ -152,6 +167,7 @@ export function InkText({
 }: {
   line: Block
   printed?: boolean
+  preservePause?: boolean
   note?: Box
   target: string
   width: number
@@ -170,7 +186,7 @@ export function InkText({
   const sameMarks = (s: string) => s.normalize('NFKC').replace(/\s/g, '')
   const unchanged =
     (!!b.text && sameMarks(b.text) === sameMarks(b.zh) && !b.fixedBox && !b.solid) ||
-    (printed && equivalentPause(b))
+    (printed && preservePause)
   const box = note || b.box
   const verticalSource = isVertical(b, target, aspect)
   const shown = !!b.zh.trim() && !!box

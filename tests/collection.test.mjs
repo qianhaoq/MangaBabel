@@ -6,7 +6,7 @@ import path from 'node:path'
 import sharp from 'sharp'
 import { paperDefaults } from '../src/printSurface.ts'
 import { setImmediate as tick } from 'node:timers/promises'
-import { equivalentPause, graphicNotes, notePlacement, typeset } from '../src/lettering.ts'
+import { equivalentPause, graphicNotes, noteOverlaps, notePlacement, typeset } from '../src/lettering.ts'
 
 function scene(width = 480, height = 640, tone = 238) {
   const data = new Uint8ClampedArray(width * height * 4).fill(tone)
@@ -106,6 +106,104 @@ test('保留基础排字也保留原旁注位置，不让其他声效占用', ()
   assert.notDeepEqual(results.get(free.id), basic.get(mark.id))
 })
 
+test('即使需要跨过粗分格，旁注也不能挡住人工保护的对白', () => {
+  const image = scene(500, 600, 160)
+  for (const x of [195, 245]) image.rect(x, 0, 4, 600, 0)
+  for (const y of [282, 318]) image.rect(0, y, 500, 4, 0)
+  const sound = {
+    id: 'free',
+    text: 'B',
+    zh: '嘭',
+    kind: 'effect',
+    box: [450, 480, 485, 520],
+    flow: 'vertical',
+    lines: 1,
+  }
+  for (const flags of [
+    { keepBase: true, solid: true },
+    { fixedBox: true },
+    { fixedFill: true, solid: true },
+  ]) {
+    const line = {
+      id: 'locked',
+      text: 'A',
+      zh: '答',
+      kind: 'dialogue',
+      box: [402, 485, 442, 515],
+      flow: 'vertical',
+      ...flags,
+    }
+    const blocks = [sound, line]
+    const base = graphicNotes(blocks, 'zh-Hans', 1.2, notePlacement(image, false, blocks))
+    const notes = graphicNotes(blocks, 'zh-Hans', 1.2, notePlacement(image, true, blocks), true, base)
+    const [x, y, r, d] = notes.get(sound.id)
+    assert.ok(r <= 402 || x >= 442 || d <= 485 || y >= 515)
+  }
+})
+
+test('斜排字幕按实际旋转避让，无安全位置时不把旁注塞回原画', () => {
+  const image = scene(500, 600, 160)
+  for (const x of [195, 245]) image.rect(x, 0, 4, 600, 0)
+  for (const y of [282, 318]) image.rect(0, y, 500, 4, 0)
+  const free = {
+    id: 'free',
+    text: 'B',
+    zh: '嘭',
+    kind: 'effect',
+    box: [450, 502, 485, 542],
+    flow: 'vertical',
+    lines: 1,
+  }
+  const fixed = {
+    id: 'locked',
+    text: 'A',
+    zh: '这是有明确位置的人工锁定斜排字幕',
+    kind: 'caption',
+    box: [350, 430, 770, 470],
+    angle: -30,
+    flow: 'horizontal',
+    fixedBox: true,
+    solid: true,
+    fixedFill: true,
+  }
+  const blocks = [free, fixed]
+  const original = graphicNotes(blocks, 'zh-Hans', 1.2, notePlacement(image, false, blocks))
+  const notes = graphicNotes(blocks, 'zh-Hans', 1.2, notePlacement(image, true, blocks), true, original)
+  assert.ok(noteOverlaps([412.8, 502, 444, 528], fixed.box, -30, 1.2))
+  assert.ok(!noteOverlaps([412.8, 502, 444, 528], fixed.box, 0, 1.2))
+  assert.ok(notes.has('free'))
+  assert.ok(!noteOverlaps(notes.get('free'), fixed.box, -30, 1.2))
+  const surround = [
+    [390, 410, 449, 590],
+    [486, 410, 550, 590],
+    [450, 410, 485, 479],
+    [450, 521, 485, 590],
+  ]
+  const full = [
+    { ...free, box: [450, 480, 485, 520] },
+    ...surround.map((box, i) => ({ ...fixed, id: String(i), angle: 0, box })),
+  ]
+  const unsafe = graphicNotes(full, 'zh-Hans', 1.2, () => 170, true, graphicNotes(full, 'zh-Hans', 1.2))
+  assert.ok(!unsafe.has('free'))
+  assert.ok(unsafe.unplaced.has('free'))
+})
+
+test('手动框中的长停顿须有原画笔触，空框按指定方向重排', () => {
+  const b = { text: '――…', zh: '——……', box: [300, 100, 400, 900], flow: 'vertical', fixedBox: true }
+  for (const tone of [0, 255]) {
+    const img = scene(300, 350, tone)
+    assert.ok(!equivalentPause(b, img))
+    img.rect(100, 49, 8, 148, 255 - tone)
+    assert.ok(!equivalentPause(b, img))
+    for (const y of [217, 251, 285]) img.rect(100, y, 8, 8, 255 - tone)
+    assert.ok(equivalentPause(b, img))
+    assert.ok(!equivalentPause({ ...b, box: [100, 100, 200, 900] }, img))
+    assert.ok(!equivalentPause({ ...b, fixedFlow: true }, img))
+    assert.ok(!equivalentPause({ ...b, solid: true }, img))
+  }
+  assert.ok(typeset(b, 'zh-Hans', b.box, 1.2, undefined, true).vertical)
+})
+
 test('短数词连读；停顿保留限定等义符号，不略去字词或人工指定排法', () => {
   const b = { zh: '二、三……', text: '2・3のー…', box: [420, 200, 532, 306], flow: 'vertical', lines: 2 }
   const type = typeset(b, 'zh-Hans', b.box, 1.46, undefined, true)
@@ -117,6 +215,7 @@ test('短数词连读；停顿保留限定等义符号，不略去字词或人�
     { text: '不要……' },
     { zh: '——' },
     { fixedFlow: true },
+    { fixedBox: true },
     { keepBase: true },
     { solid: true },
   ])
@@ -147,13 +246,16 @@ test('离线整话只消费已存中文稿；空白、未处理、失败和取�
   const raw = await sharp({ create: { width: 320, height: 456, channels: 3, background: '#fff' } })
     .png()
     .toBuffer()
-  const lines = [{ text: 'Stop!', zh: '停下！', box: [678, 35, 933, 286], keepBase: true }]
+  const lines = [
+    { text: 'Stop!', zh: '停下！', box: [678, 35, 933, 286], keepBase: true, solid: true, fixedFill: true },
+  ]
   for (let i = 1; i <= 4; i++) {
     const p = await store.addImage(b.id, raw, { idx: i })
     if (i !== 4) store.saveBlocks(b.id, i, i === 2 ? [] : lines, '校订', p.version, 'zh-Hans')
   }
   const original = store.pageInfo(b.id, 1)
   assert.equal(original.blocks[0].keepBase, true)
+  assert.equal(original.blocks[0].fixedFill, true)
   assert.ok(printable(original))
   assert.ok(!printable({ ...original, target: 'en' }))
   assert.ok(!printable(store.pageInfo(b.id, 2)))

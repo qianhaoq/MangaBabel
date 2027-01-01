@@ -7,11 +7,31 @@ import unittest
 import numpy as np
 
 sys.path.insert(0, str(Path(sys.argv.pop(1)).resolve()))
-from cleanroom import on_white, paper_counter
+from cleanroom import intervene, on_white, paper_counter
 from coverage_check import distributed_ink, unboxed
 
 
 class PaperEvidence(unittest.TestCase):
+    def test_manual_white_fill_preserves_the_plate_across_a_colour_rule(self):
+        src = np.full((300, 300, 3), 255, np.uint8)
+        src[85:96, :, 1:] = 0
+        for manual in (False, True):
+            with self.subTest(manual=manual):
+                paper = src.copy()
+                paper[60:240, 60:240] = 255
+                layers = dict(src=src, paper=paper, A=paper.copy(),
+                              text=np.zeros((300, 300, 4), np.uint8))
+                block = dict(key="1", text="A", box=[200, 200, 800, 800],
+                             kind="caption", solid=True, bg="#ffffff", size=30,
+                             manual=manual, locked=manual)
+                history, _ = intervene(layers, [block], None)
+                if manual:
+                    self.assertFalse(history)
+                    self.assertTrue((layers["A"][90, 150] == 255).all())
+                else:
+                    self.assertEqual(history["1"]["mode"], "restore-edge")
+                    np.testing.assert_array_equal(layers["A"][90, 150], src[90, 150])
+
     def test_rule_uses_a_stable_core_despite_an_intermittent_fringe(self):
         for width, em in [(3, 36), (5, 60), (7, 80)]:
             with self.subTest(width=width):

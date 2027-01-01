@@ -1385,8 +1385,8 @@ export function Reader({
                                 changeBlock(
                                   bl.id,
                                   bl.solid && !black
-                                    ? { solid: false }
-                                    : { solid: true, bg: black ? '#ffffff' : '#101010' }
+                                    ? { solid: false, fixedFill: false }
+                                    : { solid: true, fixedFill: true, bg: black ? '#ffffff' : '#101010' }
                                 )
                               }
                             >

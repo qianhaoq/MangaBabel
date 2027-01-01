@@ -1,4 +1,4 @@
-import { useEffect, useState, useRef } from 'react'
+import { useCallback, useEffect, useState, useRef } from 'react'
 import { createPortal } from 'react-dom'
 import { Printer } from 'lucide-react'
 import { api, errorMessage, type Actions, type Book, type Page, type State } from './model'
@@ -60,6 +60,31 @@ export function PrintDialog({ book: b, actions: a, state }: { book: Book; action
   const skipped = selected.flatMap((p) => p.blocks).filter((l) => !l.box && l.zh).length
   useEffect(() => () => controller.current?.abort(), [])
   const busy = !!ready || preparing
+  const currentDraft = useCallback(
+    async (selected: Sheet[], ctrl: AbortController) => {
+      const current = await api<{ pages: Sheet[] }>(
+        'books/' + b.id + '/translations',
+        'GET',
+        undefined,
+        ctrl.signal
+      )
+      if (ctrl.signal.aborted) return false
+      const updated = current.pages.filter((p) => p.idx >= Number(start) && p.idx <= Number(end))
+      if (
+        updated.length !== selected.length ||
+        updated.some(
+          (p, i) =>
+            p.idx !== selected[i].idx || p.version !== selected[i].version || p.target !== selected[i].target
+        )
+      ) {
+        setPages(current.pages)
+        report('译稿有更新，已刷新页数。确认范围后即可打印。')
+        return false
+      }
+      return true
+    },
+    [b.id, start, end]
+  )
   const build = async () => {
     if (busy || !selected.length) return
     report('')
@@ -69,30 +94,7 @@ export function PrintDialog({ book: b, actions: a, state }: { book: Book; action
     prepare(true)
     const output: Sheet[] = []
     try {
-      const read = async () => {
-        const current = await api<{ pages: Sheet[] }>(
-          'books/' + b.id + '/translations',
-          'GET',
-          undefined,
-          ctrl.signal
-        )
-        const updated = current.pages.filter((p) => p.idx >= Number(start) && p.idx <= Number(end))
-        if (
-          updated.length !== selected.length ||
-          updated.some(
-            (p, i) =>
-              p.idx !== selected[i].idx ||
-              p.version !== selected[i].version ||
-              p.target !== selected[i].target
-          )
-        ) {
-          setPages(current.pages)
-          report('译稿有更新，已刷新页数。确认范围后即可打印。')
-          return false
-        }
-        return true
-      }
-      if (!(await read()) || ctrl.signal.aborted) return
+      if (!(await currentDraft(selected, ctrl)) || ctrl.signal.aborted) return
       if (!useArt) {
         setReady(selected)
         return
@@ -104,7 +106,7 @@ export function PrintDialog({ book: b, actions: a, state }: { book: Book; action
         output.push({ ...p, artwork: art?.src })
         setCount(output.length)
       }
-      if (!(await read()) || ctrl.signal.aborted) return
+      if (!(await currentDraft(selected, ctrl)) || ctrl.signal.aborted) return
       setCount(0)
       setReady(output)
     } catch (e) {
@@ -130,7 +132,8 @@ export function PrintDialog({ book: b, actions: a, state }: { book: Book; action
     return () => ctrl.abort()
   }, [b.id])
   useEffect(() => {
-    if (!ready || !ref.current) return
+    const ctrl = controller.current
+    if (!ready || !ref.current || !ctrl) return
     let cancelled = false
     const images = Array.from(ref.current.querySelectorAll('img'))
     const cleanup = () => {
@@ -151,6 +154,10 @@ export function PrintDialog({ book: b, actions: a, state }: { book: Book; action
         )
         await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
         if (cancelled) return
+        // Decoding a long chapter can take seconds. A newer translation can
+        // land during that time even after all the edition URLs were fetched.
+        if (!(await currentDraft(ready, ctrl))) return cleanup()
+        if (cancelled || ctrl.signal.aborted) return
         window.addEventListener('afterprint', cleanup, { once: true })
         window.print()
       } catch {
@@ -165,7 +172,7 @@ export function PrintDialog({ book: b, actions: a, state }: { book: Book; action
       cancelled = true
       window.removeEventListener('afterprint', cleanup)
     }
-  }, [ready])
+  }, [ready, currentDraft])
   return (
     <Dialog title="打印译文" onClose={() => a.show(null)}>
       <form

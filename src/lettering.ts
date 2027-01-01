@@ -39,6 +39,8 @@ export function overlappingLetters(blocks: Block[]) {
 
 export function isVertical(b: Block, target: string, aspect: number) {
   if (b.fixedFlow) return !!b.vertical
+  if (b.box && CJK.test(target) && b.fixedBox && b.flow === 'vertical' && /^[…―—.。\s]+$/u.test(b.zh))
+    return true
   if (!b.box || !fitsCjk(target, b.zh)) return false
   const [l, t, r, d] = b.box
   if (b.flow) return b.flow === 'vertical'
@@ -455,10 +457,9 @@ export function hasArtBackdrop(pixels: Uint8ClampedArray, block?: Block, aspect 
   return paper < n * (uncertain ? 0.67 : 0.5) && (dark < n * 0.8 || colour > n * 0.08)
 }
 
-// Lettering drawn directly into the art should not be erased as if it were
-// black text on paper. Keep the brushwork, place a translation along its edge
-// and avoid other translated text. All geometry stays in page coordinates.
-export function equivalentPause(b: Block) {
+// A moved box may contain no ink. Preserve decorative pauses in fixed boxes
+// only when the scan shows the corresponding dash and dots in reading order.
+export function equivalentPause(b: Block, scan?: Pick<ImageData, 'data' | 'width' | 'height'>) {
   if (b.keepBase || b.fixedFlow || b.solid || !b.text || !b.zh) return false
   const norm = (s: string) =>
     s
@@ -467,8 +468,68 @@ export function equivalentPause(b: Block) {
       .replace(/[―—]+/g, '—')
       .replace(/\.{2,}/g, '…')
   const a = norm(b.text)
-  return /^(?:—…?|…—?)$/u.test(a) && a === norm(b.zh)
+  if (!/^(?:—…?|…—?)$/u.test(a) || a !== norm(b.zh)) return false
+  if (!b.fixedBox) return true
+  if (!scan || !b.box || b.angle || !b.flow) return false
+  const { width, height, data } = scan
+  const [l, t, r, d] = b.box.map((v, i) => Math.round((v * (i % 2 ? height : width)) / 1000))
+  const vertical = b.flow === 'vertical'
+  const length = vertical ? d - t : r - l
+  const across = vertical ? r - l : d - t
+  if (across < 5 || length < 2 * across) return false
+  const sample = (u: number, v: number) =>
+    data[4 * ((t + (vertical ? u : v)) * width + l + (vertical ? v : u)) + 1]
+  const runs: number[] = []
+  let run = 0
+  for (let u = 0; u < length; u++) {
+    const border = (sample(u, 0) + sample(u, across - 1)) / 2
+    let contrast = 0
+    for (let v = Math.floor(across * 0.2); v < Math.ceil(across * 0.8); v++)
+      if (Math.abs(sample(u, v) - border) > 95) contrast++
+    if (contrast >= Math.max(1, across * 0.08)) run++
+    else if (run) {
+      runs.push(run)
+      run = 0
+    }
+  }
+  if (run) runs.push(run)
+  if (a.includes('—')) {
+    const dash = a.startsWith('—') ? runs.shift() : runs.pop()
+    if (!dash || dash < Math.max(across * 1.4, length * 0.36)) return false
+  }
+  if (!a.includes('…')) return runs.length === 0
+  return (
+    runs.length >= 2 &&
+    runs.length <= 6 &&
+    runs.every((n) => n <= across * 1.1) &&
+    Math.max(...runs) <= Math.min(...runs) * 2
+  )
 }
+
+// Separating axes of an upright note and a rotated caption. Angles refer
+// to CSS pixels, so vertical page units must be adjusted by the aspect ratio.
+export function noteOverlaps(note: number[], fixed: number[], angle: number, aspect: number) {
+  const a = (angle * Math.PI) / 180,
+    c = Math.cos(a),
+    s = Math.sin(a)
+  const x = (note[0] + note[2] - fixed[0] - fixed[2]) / 2
+  const y = ((note[1] + note[3] - fixed[1] - fixed[3]) * aspect) / 2
+  const w = (note[2] - note[0]) / 2,
+    h = ((note[3] - note[1]) * aspect) / 2
+  const u = (fixed[2] - fixed[0]) / 2,
+    v = ((fixed[3] - fixed[1]) * aspect) / 2
+  const cos = Math.abs(c),
+    sin = Math.abs(s)
+  const epsilon = 0.01
+  return (
+    Math.abs(x) < w + u * cos + v * sin - epsilon &&
+    Math.abs(y) < h + v * cos + u * sin - epsilon &&
+    Math.abs(x * c + y * s) < u + w * cos + h * sin - epsilon &&
+    Math.abs(y * c - x * s) < v + h * cos + w * sin - epsilon
+  )
+}
+
+// Keep brush lettering in the art and place a translation along its edge.
 export function graphicNotes(
   blocks: Block[],
   target: string,
@@ -477,9 +538,14 @@ export function graphicNotes(
   refine = false,
   baseNotes?: ReadonlyMap<string, Box>
 ) {
-  const result = new Map<string, Box>()
+  const result = Object.assign(new Map<string, Box>(), { unplaced: new Set<string>() })
   const attached = (b: Block) => !b.fixedBox && !b.solid && (b.kind === 'effect' || b.kind === 'display')
   const occupied = blocks.flatMap((b) => (b.box && !attached(b) ? [b.box] : []))
+  const reserved = blocks.flatMap((b) =>
+    b.box && !attached(b) && (b.keepBase || b.fixedBox || b.fixedFill)
+      ? [{ box: b.box, angle: b.angle || 0 }]
+      : []
+  )
   const drawings = blocks.flatMap((b) => (b.box && attached(b) ? [b.box] : []))
   if (baseNotes)
     for (const b of blocks) {
@@ -487,8 +553,10 @@ export function graphicNotes(
       if (fixed) {
         result.set(b.id, fixed)
         occupied.push(fixed)
+        reserved.push({ box: fixed, angle: 0 })
       }
     }
+  const blocked = (note: Box) => reserved.some(({ box, angle }) => noteOverlaps(note, box, angle, aspect))
   const overlap = (a: Box, b: Box) =>
     Math.max(0, Math.min(a[2], b[2]) - Math.max(a[0], b[0])) *
     Math.max(0, Math.min(a[3], b[3]) - Math.max(a[1], b[1]))
@@ -565,6 +633,9 @@ export function graphicNotes(
       const a = clamp(u, 8, 992 - w),
         p = clamp(v, 6, 994 - h)
       const option: Box = [a, p, a + w, p + h]
+      // A panel boundary can cost more than any soft collision penalty.
+      // Author-locked text must never be traded for a lower panel score.
+      if (fine && blocked(option)) continue
       const penalty = (set: Box[]) =>
         set.reduce((x, k) => x + overlap(k, option) / Math.min(w * h, (k[2] - k[0]) * (k[3] - k[1])), 0)
       const risk = placement?.(b.box, option) || 0
@@ -600,7 +671,11 @@ export function graphicNotes(
             const a = clamp(l - mw / 2 + ((r - l) * col) / cols, 8, 992 - mw)
             const p = clamp(t - mh / 2 + ((d - t) * row) / rows, 6, 994 - mh)
             const option: Box = [a, p, a + mw, p + mh]
-            if (occupied.some((q) => overlap(q, option) > 0) || other.some((q) => overlap(q, option) > 0))
+            if (
+              blocked(option) ||
+              occupied.some((q) => overlap(q, option) > 0) ||
+              other.some((q) => overlap(q, option) > 0)
+            )
               continue
             const risk = placement(b.box, option)
             if (risk > 35) continue
@@ -614,6 +689,14 @@ export function graphicNotes(
               lowest = cost
             }
           }
+      }
+    }
+    if (lowest === Infinity) {
+      const basic = baseNotes?.get(b.id)
+      if (basic && !blocked(basic)) best = basic
+      else {
+        result.unplaced.add(b.id)
+        continue
       }
     }
     occupied.push(best)

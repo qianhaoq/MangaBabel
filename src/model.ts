@@ -69,6 +69,7 @@ export type Block = {
   voice?: string
   fixedBox?: boolean
   solid?: boolean
+  fixedFill?: boolean
   keepBase?: boolean
   allowRegroup?: boolean
 }

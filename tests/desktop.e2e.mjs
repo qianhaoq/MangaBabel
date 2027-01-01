@@ -153,14 +153,34 @@ test('CBZ 自然排序、手动嵌字、同话追加、对照与草稿恢复', a
   assert.match(md, /你回来啦/)
   await p.evaluate(() => {
     window.print = () => (window.previewReady = true)
+    const decode = HTMLImageElement.prototype.decode
+    HTMLImageElement.prototype.decode = async function () {
+      if (this.closest('.print-sheet')) {
+        HTMLImageElement.prototype.decode = decode
+        await new Promise((resolve) => (window.finishDecode = resolve))
+      }
+      return decode.call(this)
+    }
   })
   await button('阅读器选项').click()
   await button('打印中文版 / 存为 PDF').click()
   await expect(p.locator('dialog .note-box')).toContainText('将打印 1 页')
   await button('打开打印窗口').click()
+  await p.waitForFunction(() => !!window.finishDecode)
+  const endpoint = 'books/' + b.id + '/pages/1'
+  const { page } = await request(endpoint)
+  await request(endpoint, 'PUT', {
+    version: page.version,
+    target: page.target,
+    blocks: [{ ...page.blocks[0], zh: '你回来了。' }],
+  })
+  await p.evaluate(() => window.finishDecode())
+  await expect(p.locator('dialog .form-error')).toContainText('译稿有更新')
+  assert.equal(await p.evaluate(() => !!window.previewReady), false)
+  await button('打开打印窗口').click()
   await p.waitForFunction(() => window.previewReady)
   await p.emulateMedia({ media: 'print' })
-  await expect(p.locator('.print-sheet .ink-zh')).toHaveText('你回来啦。')
+  await expect(p.locator('.print-sheet .ink-zh')).toHaveText('你回来了。')
   const pdf = await p.pdf({ preferCSSPageSize: true, printBackground: false })
   assert.equal(pdf.toString('binary').match(/\/Type\s*\/Page\b/g)?.length, 1)
   await p.emulateMedia({ media: 'screen' })
