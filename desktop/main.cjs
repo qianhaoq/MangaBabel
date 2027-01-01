@@ -114,14 +114,17 @@ async function start() {
   useGuest(openGuest)
   const { startServer } = await import('../server/index.mjs')
   const { createPlate } = require('./plate.cjs')
+  const { compatibleRuntime } = require('./runtime.cjs')
+  const code = app.isPackaged
+    ? path.join(process.resourcesPath, 'collection')
+    : path.resolve(__dirname, '../collection')
+  const runtime = app.isPackaged
+    ? path.join(process.resourcesPath, 'collection-runtime')
+    : process.env.MANGABABEL_COLLECTION_RUNTIME
   const collectionOptions = {
     plate: createPlate(token, () => server.base),
-    code: app.isPackaged
-      ? path.join(process.resourcesPath, 'collection')
-      : path.resolve(__dirname, '../collection'),
-    runtime: app.isPackaged
-      ? path.join(process.resourcesPath, 'collection-runtime')
-      : process.env.MANGABABEL_COLLECTION_RUNTIME,
+    code,
+    runtime: compatibleRuntime(runtime, code),
   }
   server = await startServer({
     collectionOptions,
