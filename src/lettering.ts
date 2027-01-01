@@ -39,6 +39,8 @@ export function overlappingLetters(blocks: Block[]) {
 
 export function isVertical(b: Block, target: string, aspect: number) {
   if (b.fixedFlow) return !!b.vertical
+  if (b.box && CJK.test(target) && b.fixedBox && b.flow === 'vertical' && /^[…―—.。\s]+$/u.test(b.zh))
+    return true
   if (!b.box || !fitsCjk(target, b.zh)) return false
   const [l, t, r, d] = b.box
   if (b.flow) return b.flow === 'vertical'
@@ -258,7 +260,14 @@ function balance(
   return result
 }
 
-export function typeset(b: Block, target: string, box: Box, aspect: number, sample?: PrintSample) {
+export function typeset(
+  b: Block,
+  target: string,
+  box: Box,
+  aspect: number,
+  sample?: PrintSample,
+  refine = false
+) {
   const vertical = isVertical(b, target, aspect)
   const cjk = fitsCjk(target, b.zh)
   const w = box[2] - box[0],
@@ -289,13 +298,38 @@ export function typeset(b: Block, target: string, box: Box, aspect: number, samp
   // The width of the printed ink is a little less than one ideograph's
   // advance. Fit the translation to that size, shrinking only when needed.
   const printed = physical ? physical.em * 1.08 : estimate
-  const cap = matched
+  let cap = matched
     ? clamp(
         printed,
         physical ? Math.min(18, normalCap) : Math.min(normalCap, estimate) * 0.85,
         graphic ? 52 : b.bold ? 116 : 86
       )
     : normalCap
+  // Small readings mixed with regular ideographs bias the measured em
+  // toward ruby. Use spare room in short, unpinned paper dialogue only.
+  if (
+    refine &&
+    verticalPrint &&
+    !b.fixedFlow &&
+    !b.fixedBox &&
+    !graphic &&
+    physical &&
+    desired >= 2 &&
+    cap < 24 &&
+    text.length <= 8
+  ) {
+    const fill = Math.min(length / Math.ceil(text.length / desired), depth / (desired * leading))
+    cap = Math.max(cap, Math.min(fill * 0.84, cap * 1.4, 28))
+  }
+  // A spoken count is read in one breath. A tiny amount of downsizing
+  // is preferable to putting a single numeral in the next column.
+  const spokenCount =
+    refine &&
+    verticalPrint &&
+    !b.fixedFlow &&
+    !graphic &&
+    /^(?:[一二三四五六七八九十〇\d][、·]){1,3}[一二三四五六七八九十〇\d][…！!。]*$/u.test(text) &&
+    length >= text.length * 19
   const header =
     verticalPrint &&
     !b.fixedFlow &&
@@ -318,7 +352,7 @@ export function typeset(b: Block, target: string, box: Box, aspect: number, samp
   // allowed, but no two user lines are merged.
   const parts = paragraphs.map((p) =>
     balance(
-      tokens(p, cjk, vertical),
+      tokens(p, cjk, vertical).map((t) => (spokenCount ? { ...t, penalty: 140 } : t)),
       length,
       (depth - Math.min(headerDepth, depth * 0.42)) / paragraphs.length,
       cap,
@@ -423,30 +457,120 @@ export function hasArtBackdrop(pixels: Uint8ClampedArray, block?: Block, aspect 
   return paper < n * (uncertain ? 0.67 : 0.5) && (dark < n * 0.8 || colour > n * 0.08)
 }
 
-// Lettering drawn directly into the art should not be erased as if it were
-// black text on paper. Keep the brushwork, place a translation along its edge
-// and avoid other translated text. All geometry stays in page coordinates.
+// A moved box may contain no ink. Preserve decorative pauses in fixed boxes
+// only when the scan shows the corresponding dash and dots in reading order.
+export function equivalentPause(b: Block, scan?: Pick<ImageData, 'data' | 'width' | 'height'>) {
+  if (b.keepBase || b.fixedFlow || b.solid || !b.text || !b.zh) return false
+  const norm = (s: string) =>
+    s
+      .normalize('NFKC')
+      .replace(/\s/g, '')
+      .replace(/[―—]+/g, '—')
+      .replace(/\.{2,}/g, '…')
+  const a = norm(b.text)
+  if (!/^(?:—…?|…—?)$/u.test(a) || a !== norm(b.zh)) return false
+  if (!b.fixedBox) return true
+  if (!scan || !b.box || b.angle || !b.flow) return false
+  const { width, height, data } = scan
+  const [l, t, r, d] = b.box.map((v, i) => Math.round((v * (i % 2 ? height : width)) / 1000))
+  const vertical = b.flow === 'vertical'
+  const length = vertical ? d - t : r - l
+  const across = vertical ? r - l : d - t
+  if (across < 5 || length < 2 * across) return false
+  const sample = (u: number, v: number) =>
+    data[4 * ((t + (vertical ? u : v)) * width + l + (vertical ? v : u)) + 1]
+  const runs: number[] = []
+  let run = 0
+  for (let u = 0; u < length; u++) {
+    const border = (sample(u, 0) + sample(u, across - 1)) / 2
+    let contrast = 0
+    for (let v = Math.floor(across * 0.2); v < Math.ceil(across * 0.8); v++)
+      if (Math.abs(sample(u, v) - border) > 95) contrast++
+    if (contrast >= Math.max(1, across * 0.08)) run++
+    else if (run) {
+      runs.push(run)
+      run = 0
+    }
+  }
+  if (run) runs.push(run)
+  if (a.includes('—')) {
+    const dash = a.startsWith('—') ? runs.shift() : runs.pop()
+    if (!dash || dash < Math.max(across * 1.4, length * 0.36)) return false
+  }
+  if (!a.includes('…')) return runs.length === 0
+  return (
+    runs.length >= 2 &&
+    runs.length <= 6 &&
+    runs.every((n) => n <= across * 1.1) &&
+    Math.max(...runs) <= Math.min(...runs) * 2
+  )
+}
+
+// Separating axes of an upright note and a rotated caption. Angles refer
+// to CSS pixels, so vertical page units must be adjusted by the aspect ratio.
+export function noteOverlaps(note: number[], fixed: number[], angle: number, aspect: number) {
+  const a = (angle * Math.PI) / 180,
+    c = Math.cos(a),
+    s = Math.sin(a)
+  const x = (note[0] + note[2] - fixed[0] - fixed[2]) / 2
+  const y = ((note[1] + note[3] - fixed[1] - fixed[3]) * aspect) / 2
+  const w = (note[2] - note[0]) / 2,
+    h = ((note[3] - note[1]) * aspect) / 2
+  const u = (fixed[2] - fixed[0]) / 2,
+    v = ((fixed[3] - fixed[1]) * aspect) / 2
+  const cos = Math.abs(c),
+    sin = Math.abs(s)
+  const epsilon = 0.01
+  return (
+    Math.abs(x) < w + u * cos + v * sin - epsilon &&
+    Math.abs(y) < h + v * cos + u * sin - epsilon &&
+    Math.abs(x * c + y * s) < u + w * cos + h * sin - epsilon &&
+    Math.abs(y * c - x * s) < v + h * cos + w * sin - epsilon
+  )
+}
+
+// Keep brush lettering in the art and place a translation along its edge.
 export function graphicNotes(
   blocks: Block[],
   target: string,
   aspect: number,
-  placement?: (source: Box, candidate: Box) => number
+  placement?: (source: Box, candidate: Box) => number,
+  refine = false,
+  baseNotes?: ReadonlyMap<string, Box>
 ) {
-  const result = new Map<string, Box>()
+  const result = Object.assign(new Map<string, Box>(), { unplaced: new Set<string>() })
   const attached = (b: Block) => !b.fixedBox && !b.solid && (b.kind === 'effect' || b.kind === 'display')
   const occupied = blocks.flatMap((b) => (b.box && !attached(b) ? [b.box] : []))
+  const reserved = blocks.flatMap((b) =>
+    b.box && !attached(b) && (b.keepBase || b.fixedBox || b.fixedFill)
+      ? [{ box: b.box, angle: b.angle || 0 }]
+      : []
+  )
   const drawings = blocks.flatMap((b) => (b.box && attached(b) ? [b.box] : []))
+  if (baseNotes)
+    for (const b of blocks) {
+      const fixed = b.keepBase && baseNotes.get(b.id)
+      if (fixed) {
+        result.set(b.id, fixed)
+        occupied.push(fixed)
+        reserved.push({ box: fixed, angle: 0 })
+      }
+    }
+  const blocked = (note: Box) => reserved.some(({ box, angle }) => noteOverlaps(note, box, angle, aspect))
   const overlap = (a: Box, b: Box) =>
     Math.max(0, Math.min(a[2], b[2]) - Math.max(a[0], b[0])) *
     Math.max(0, Math.min(a[3], b[3]) - Math.max(a[1], b[1]))
   for (const b of blocks) {
-    if (!b.box || !attached(b) || !b.zh.trim()) continue
+    if (!b.box || !attached(b) || !b.zh.trim() || result.has(b.id)) continue
     const [l, t, r, d] = b.box
     const norm = (s: string) => s.normalize('NFKC').replace(/\s/g, '')
     if (norm(b.zh) === norm(b.text)) continue
     const vertical = isVertical(b, target, aspect)
     const count = split(b.zh).length
-    const em = clamp(0.29 * Math.min(r - l, (d - t) * aspect), 26, 39)
+    const fine = refine && !b.keepBase
+    const em = fine
+      ? clamp(0.27 * Math.min(r - l, (d - t) * aspect), 24, 31)
+      : clamp(0.29 * Math.min(r - l, (d - t) * aspect), 26, 39)
     const lineLength = vertical ? (d - t) * aspect : r - l
     const lines = clamp(Math.ceil((count * em) / Math.max(lineLength, 175)), 1, 3)
     const along = clamp(
@@ -480,23 +604,99 @@ export function graphicNotes(
         [r - w, v],
       ])
     )
+    if (fine) {
+      // Scan along the perimeter instead of always annotating at mid-height.
+      // Several nearby options can be in the same panel but on different
+      // sides of a figure. Include a second track behind a narrow silhouette.
+      for (const step of [0, em * 0.82]) {
+        for (let f = 0; f <= 1; f += 0.125) {
+          const sy = t + (d - h - t) * f,
+            sx = l + (r - w - l) * f
+          offsets.push(
+            [l - w - 5 - step, sy],
+            [r + 5 + step, sy],
+            [sx, t - h - 4 - step / aspect],
+            [sx, d + 4 + step / aspect]
+          )
+        }
+      }
+    }
+    const exterior = offsets.length
+    if (fine && r - l > w * 1.3 && d - t > h * 0.91) {
+      for (let col = 0; col <= 7; col++)
+        for (let row = 0; row <= 5; row++)
+          offsets.push([l - w * 0.48 + ((r - l - w * 0.04) * col) / 7, t + ((d - t - h) * row) / 5])
+    }
     let best: Box = b.box,
       lowest = Infinity
     for (const [i, [u, v]] of offsets.entries()) {
       const a = clamp(u, 8, 992 - w),
         p = clamp(v, 6, 994 - h)
       const option: Box = [a, p, a + w, p + h]
+      // A panel boundary can cost more than any soft collision penalty.
+      // Author-locked text must never be traded for a lower panel score.
+      if (fine && blocked(option)) continue
       const penalty = (set: Box[]) =>
         set.reduce((x, k) => x + overlap(k, option) / Math.min(w * h, (k[2] - k[0]) * (k[3] - k[1])), 0)
+      const risk = placement?.(b.box, option) || 0
+      const internal = i >= exterior
+      if (internal && risk > 28) continue
       const cost =
         penalty(occupied) * 400 +
-        penalty(drawings) * 45 +
+        penalty(internal ? drawings.filter((q) => q !== b.box) : drawings) * 45 +
+        (internal ? 6 : 0) +
         Math.hypot(a - u, (p - v) * aspect) * 0.15 +
-        i * 2 +
-        (placement?.(b.box, option) || 0)
+        (fine
+          ? Math.hypot(a - x, (p - y) * aspect) * 0.024 + (i >= 12 ? 1 : 0) + (i >= 48 ? 1.2 : 0)
+          : i * 2) +
+        risk
       if (cost < lowest) {
         lowest = cost
         best = option
+      }
+    }
+    // A very large sound may contain usable white space between strokes.
+    // When the border is busy, look inside and slightly beyond the drawing
+    // at a glyph-dependent resolution. A compact version is a last resort.
+    // Bound the grid on full-page sounds and reject anything on detailed art.
+    if (fine && placement && lowest > 34 && count >= 2) {
+      const other = drawings.filter((q) => q !== b.box)
+      const cols = clamp(Math.ceil(((r - l) / em) * 1.55), 12, 22)
+      const rows = clamp(Math.ceil((((d - t) * aspect) / em) * 1.55), 20, 24)
+      for (const scale of count > 2 ? [1, 0.82] : [1]) {
+        const mw = w * scale,
+          mh = h * scale
+        for (let col = 0; col <= cols; col++)
+          for (let row = 0; row <= rows; row++) {
+            const a = clamp(l - mw / 2 + ((r - l) * col) / cols, 8, 992 - mw)
+            const p = clamp(t - mh / 2 + ((d - t) * row) / rows, 6, 994 - mh)
+            const option: Box = [a, p, a + mw, p + mh]
+            if (
+              blocked(option) ||
+              occupied.some((q) => overlap(q, option) > 0) ||
+              other.some((q) => overlap(q, option) > 0)
+            )
+              continue
+            const risk = placement(b.box, option)
+            if (risk > 35) continue
+            const cost =
+              6 +
+              (1 - scale) * 36 +
+              Math.hypot(a + mw / 2 - (l + r) / 2, (p + mh / 2 - (d + t) / 2) * aspect) * 0.024 +
+              risk
+            if (cost < lowest) {
+              best = option
+              lowest = cost
+            }
+          }
+      }
+    }
+    if (lowest === Infinity) {
+      const basic = baseNotes?.get(b.id)
+      if (basic && !blocked(basic)) best = basic
+      else {
+        result.unplaced.add(b.id)
+        continue
       }
     }
     occupied.push(best)
@@ -508,10 +708,107 @@ export function graphicNotes(
 // Prefer a quiet patch in the same panel. Look for a long dark rule with
 // a light edge between a drawing and a proposed label. A face or text can
 // have sharp edges too, but usually not along a continuous straight line.
-export function notePlacement({ width, height, data }: Pick<ImageData, 'width' | 'height' | 'data'>) {
+export function notePlacement(
+  { width, height, data }: Pick<ImageData, 'width' | 'height' | 'data'>,
+  refine = false,
+  dialogues: Block[] = []
+) {
   const lum = new Uint8Array(width * height)
   for (let i = 0; i < lum.length; i++) lum[i] = data[i * 4 + 1]
+  // Wide black gutters often blend into dark hair or night skies and
+  // have no bright edge at the point where a short local probe crosses.
+  const horizontal = new Uint32Array(height),
+    vertical = new Uint32Array(width),
+    whiteRows = new Uint32Array(height),
+    whiteCols = new Uint32Array(width)
+  if (refine)
+    for (let i = 0; i < lum.length; i++)
+      if (lum[i] < 52) {
+        horizontal[Math.floor(i / width)]++
+        vertical[i % width]++
+      } else if (lum[i] > 231) {
+        whiteRows[Math.floor(i / width)]++
+        whiteCols[i % width]++
+      }
+  // If OCR puts the anchor inside a white gutter, both neighbouring
+  // panels are separated from it by a black rule. Forbid the gutter
+  // itself and still rank the actual paper on either side.
+  function gutters(white: Uint32Array, black: Uint32Array, span: number) {
+    const gap = new Uint8Array(white.length)
+    if (refine)
+      for (let i = 1; i < white.length; i++) {
+        if (white[i] < span * 0.95) continue
+        const start = i
+        while (i < white.length && white[i] >= span * 0.95) i++
+        if (i - start < 3 || i - start > white.length * 0.085) continue
+        let a = start - 1,
+          b = i
+        while (a > 0 && start - a <= 3 && black[a] < span * 0.84) a--
+        while (b < black.length - 1 && b - i < 3 && black[b] < span * 0.84) b++
+        if (black[a] >= span * 0.84 && black[b] >= span * 0.84) gap.fill(1, a, b + 1)
+      }
+    return gap
+  }
+  const rows = gutters(whiteRows, horizontal, width),
+    columns = gutters(whiteCols, vertical, height)
   const px = (b: Box) => b.map((v, i) => Math.round((v * (i % 2 ? height : width)) / 1000))
+  const neighbours = refine ? dialogues.flatMap((b) => (b.box && b.kind === 'effect' ? [px(b.box)] : [])) : []
+  const reserved = new Uint8Array(refine ? lum.length : 0)
+  if (refine && dialogues.length) {
+    // Reserve the enclosing paper, not just the printed part of a speech
+    // bubble. Otherwise its empty tail is an attractive place for a sound.
+    const queue = new Int32Array(lum.length)
+    const seen = new Uint8Array(lum.length)
+    for (const b of dialogues) {
+      if (!b.box || b.kind === 'effect' || b.kind === 'display' || b.kind === 'logo') continue
+      const [l, t, r, d] = px(b.box)
+      for (let y = t + 2; y < d; y += 6)
+        for (let x = l + 2; x < r; x += 6) {
+          const seed = y * width + x
+          if (lum[seed] < 220 || seen[seed]) continue
+          let end = 1,
+            hits = 0
+          queue[0] = seed
+          seen[seed] = 1
+          const push = (at: number) => {
+            if (!(seen[at] || lum[at] < 213)) {
+              queue[end++] = at
+              seen[at] = 1
+            }
+          }
+          for (let i = 0; i < end; i++) {
+            const k = queue[i],
+              col = k % width,
+              row = Math.floor(k / width)
+            if (col >= l && col < r && row >= t && row < d) hits++
+            if (col) push(k - 1)
+            if (col + 1 < width) push(k + 1)
+            if (row) push(k - width)
+            if (row + 1 < height) push(k + width)
+          }
+          if (hits > 0.22 * (d - t) * (r - l) && end < Math.min(lum.length * 0.19, (d - t) * (r - l) * 5.6)) {
+            for (let j = 0; j < end; j++) reserved[queue[j]] = 1
+          }
+        }
+    }
+  }
+  // At a corner a symmetric probe can miss a rule that starts or
+  // ends at the label. Follow it in either direction into the panel.
+  const margin = (x: number, y: number) => {
+    if (lum[y * width + x] > 68) return false
+    const left = x < width * 0.19
+    if (!left && x < width * 0.81) return false
+    for (const dir of [-1, 1]) {
+      let hits = 0
+      for (let j = 0; j < 48; j += 3) {
+        const r = (y + j * dir) * width + x
+        if (lum[r] < 80 && lum[r + (left ? -5 : 5)] > 235) hits++
+      }
+      if (hits >= 14) return true
+    }
+    return false
+  }
+  const tones = new Map<Box, number>()
   const rule = (p: number, step: number, across: number) => {
     if (lum[p] > 66) return false
     for (const sign of [-1, 1]) {
@@ -531,17 +828,100 @@ export function notePlacement({ width, height, data }: Pick<ImageData, 'width' |
       cy = Math.round((t + b) / 2)
     const mx = Math.round((x + u) / 2),
       my = Math.round((y + v) / 2)
-    let crossing = false
-    for (let j = Math.max(4, Math.min(t, my)); j <= Math.min(height - 5, Math.max(b, my)); j++)
-      if (cx > 24 && cx < width - 24 && rule(j * width + cx, width, 1)) {
-        crossing = true
-        break
+    let crossing = false,
+      separation = 0
+    if (refine) {
+      for (let j = t; j <= b; j++) if (rows[j] || horizontal[j] > 0.84 * width) return 1400
+      for (let i = l; i <= r; i++) if (columns[i] || vertical[i] > 0.89 * height) return 1400
+      // A group of nearby, aligned sounds is a better clue than the
+      // texture of the paper when the detected centre lies on the gutter.
+      if (rows[my] || columns[mx])
+        for (const [left, top, right, bottom] of neighbours) {
+          const a = (left + right) / 2,
+            z = (top + bottom) / 2
+          if (Math.hypot(mx - a, my - z) > width * 0.37) continue
+          if (
+            (rows[my] &&
+              !rows[Math.round(z)] &&
+              Math.abs(z - my) < height * 0.135 &&
+              (z - my) * (cy - my) < 0) ||
+            (columns[mx] &&
+              !columns[Math.round(a)] &&
+              Math.abs(a - mx) < width * 0.135 &&
+              (a - mx) * (cx - mx) < 0)
+          )
+            separation += 12
+        }
+      if (!rows[my])
+        for (let j = Math.min(my, t); j <= Math.max(my, b); j++) if (horizontal[j] > 0.84 * width) return 750
+      if (!columns[mx])
+        for (let i = Math.min(mx, l); i <= Math.max(mx, r); i++) if (vertical[i] > 0.89 * height) return 750
+    }
+    if (!rows[my])
+      for (let j = Math.max(4, Math.min(t, my)); j <= Math.min(height - 5, Math.max(b, my)); j++)
+        if (cx > 24 && cx < width - 24 && rule(j * width + cx, width, 1)) {
+          crossing = true
+          break
+        }
+    if (!columns[mx])
+      for (let i = Math.max(4, Math.min(l, mx)); i <= Math.min(width - 5, Math.max(r, mx)); i++)
+        if ((cy > 24 && cy < height - 24 && rule(cy * width + i, 1, width)) || (refine && margin(i, cy))) {
+          crossing = true
+          break
+        }
+    if (refine) {
+      // A small region containing a face can have a low average edge
+      // density. Score both the whole patch and its busiest subregion.
+      const cells = new Float32Array(9)
+      const counts = new Float32Array(9)
+      let sum = 0,
+        total = 0,
+        lo = 255,
+        hi = 0,
+        onText = 0
+      for (let j = Math.max(2, t); j < Math.min(b, height - 2); j += 2) {
+        for (let i = Math.max(2, l); i < Math.min(r, width - 2); i += 2) {
+          const k = j * width + i,
+            v = lum[k]
+          onText += reserved[k]
+          const peak = Math.max(v, lum[k - 2], lum[k + 2], lum[k - 2 * width], lum[k + 2 * width])
+          const base = Math.min(v, lum[k - 2], lum[k + 2], lum[k - 2 * width], lum[k + 2 * width])
+          const score = Math.min(1, (peak - base) / 100) + (v < 72 ? 0.25 : 0)
+          const cell = Math.floor((3 * (j - t)) / (b - t)) * 3 + Math.floor((3 * (i - l)) / (r - l))
+          cells[cell] += score
+          counts[cell]++
+          lo = Math.min(lo, v)
+          hi = Math.max(hi, v)
+          total++
+          sum += score
+        }
       }
-    for (let i = Math.max(4, Math.min(l, mx)); i <= Math.min(width - 5, Math.max(r, mx)); i++)
-      if (cy > 24 && cy < height - 24 && rule(cy * width + i, 1, width)) {
-        crossing = true
-        break
+      // A bright, isolated patch against a dark drawing can be the
+      // highlight of a face. Prefer a quiet area of similar tone.
+      if (!tones.has(source)) {
+        let ink = 0,
+          n = 0
+        for (let j = y; j < v; j += Math.max(1, Math.floor((v - y) / 12)))
+          for (let i = x; i < u; i += Math.max(1, Math.floor((u - x) / 12))) {
+            ink += lum[j * width + i]
+            n++
+          }
+        tones.set(source, ink / Math.max(n, 1))
       }
+      // Saturate near white so the label cannot improve its score
+      // merely by touching a black contour on the same sheet.
+      const jump = hi > 225 ? Math.max(0, 122 - tones.get(source)!) : 0
+      const worst = Math.max(...cells.map((v, i) => v / Math.max(1, counts[i])))
+      return (
+        Math.min(separation, 36) +
+        jump +
+        (onText > total * 0.18 ? 520 : 0) +
+        (crossing ? 160 : 0) +
+        (sum / Math.max(total, 1)) * 85 +
+        worst * 23 +
+        Math.min(7, (hi - lo) / 34)
+      )
+    }
     let detail = 0,
       n = 0
     for (let j = t; j < b; j += 3)

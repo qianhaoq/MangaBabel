@@ -5,6 +5,7 @@ import type { PaperContour } from './balloon'
 import {
   typeset,
   isVertical,
+  equivalentPause,
   fitPaper,
   separateDeliveries,
   graphicNotes,
@@ -12,6 +13,7 @@ import {
   notePlacement,
 } from './lettering'
 import { drawPatch, type Relief } from './retouch'
+import { paperDefaults } from './printSurface'
 
 export const rectStyle = ([l, t, r, b]: Box) => ({
   left: l / 10 + '%',
@@ -27,83 +29,134 @@ export function useLettering(
   blocks: Block[],
   target: string,
   aspect: number,
-  src: string
+  src: string,
+  inPlace = false
 ) {
   const [plan, setPlan] = useState<{
+    measured: true
     blocks: Block[]
     target: string
     src: string
     lettering: Block[]
-    notes: Map<string, Box>
+    notes: ReturnType<typeof graphicNotes>
+    pauses: Set<string>
   }>()
   useLayoutEffect(() => {
     const image = paper.current?.querySelector<HTMLImageElement>('.page-img')
     if (!image) return
     const check = () => {
       if (!image.naturalWidth) return
-      const ids = new Set<string>()
       const canvas = document.createElement('canvas')
       const width = (canvas.width = Math.max(1, Math.floor(Math.min(image.naturalWidth, 560, 2400 / aspect))))
       const height = (canvas.height = Math.max(1, Math.round(width * aspect)))
       const ctx = canvas.getContext('2d', { willReadFrequently: true })
       if (!ctx) return
       ctx.drawImage(image, 0, 0, width, height)
-      for (const b of blocks) {
-        if (
-          !b.box ||
-          b.solid ||
-          b.fixedBox ||
-          b.angle ||
-          b.bg === '#101010' ||
-          b.kind === 'effect' ||
-          b.kind === 'display' ||
-          b.kind === 'logo'
-        )
-          continue
-        const [l, t, r, d] = b.box.map((v, i) => Math.round((v * (i % 2 ? height : width)) / 1000))
-        if (r <= l || d <= t) continue
-        if (hasArtBackdrop(ctx.getImageData(l, t, r - l, d - t).data, b, aspect)) ids.add(b.id)
-      }
-      // Stacked captions over a drawing are one graphic, even when one line
-      // happens to fall mostly over a white wall or sky.
-      for (const b of blocks) {
-        if (!b.box || b.kind !== 'caption' || b.flow !== 'horizontal' || b.solid || b.fixedBox || b.angle)
-          continue
-        const [x, y, r, d] = b.box
-        if (
-          blocks.some(
-            (a) =>
-              a.box &&
-              ids.has(a.id) &&
-              a.kind === 'caption' &&
-              a.flow === 'horizontal' &&
-              Math.abs(a.box[0] - x) < (r - x) * 0.1 &&
-              Math.max(a.box[1] - d, y - a.box[3]) < (d - y) * 0.25
+      const scan =
+        inPlace || blocks.some((b) => b.kind === 'effect' || b.kind === 'display')
+          ? ctx.getImageData(0, 0, width, height)
+          : undefined
+      const calculate = (inPlace: boolean, base?: { lettering: Block[]; notes: Map<string, Box> }) => {
+        const ids = new Set<string>()
+        for (const b of blocks) {
+          if (
+            inPlace ||
+            !b.box ||
+            b.solid ||
+            b.fixedBox ||
+            b.angle ||
+            b.bg === '#101010' ||
+            b.kind === 'effect' ||
+            b.kind === 'display' ||
+            b.kind === 'logo'
           )
+            continue
+          const [l, t, r, d] = b.box.map((v, i) => Math.round((v * (i % 2 ? height : width)) / 1000))
+          if (r <= l || d <= t) continue
+          if (hasArtBackdrop(ctx.getImageData(l, t, r - l, d - t).data, b, aspect)) ids.add(b.id)
+        }
+        // Stacked captions over a drawing are one graphic, even when one line
+        // happens to fall mostly over a white wall or sky.
+        for (const b of blocks) {
+          if (!b.box || b.kind !== 'caption' || b.flow !== 'horizontal' || b.solid || b.fixedBox || b.angle)
+            continue
+          const [x, y, r, d] = b.box
+          if (
+            blocks.some(
+              (a) =>
+                a.box &&
+                ids.has(a.id) &&
+                a.kind === 'caption' &&
+                a.flow === 'horizontal' &&
+                Math.abs(a.box[0] - x) < (r - x) * 0.1 &&
+                Math.max(a.box[1] - d, y - a.box[3]) < (d - y) * 0.25
+            )
+          )
+            ids.add(b.id)
+        }
+        const plan = inPlace && scan ? paperDefaults(blocks, scan) : blocks
+        const lettering = separateDeliveries(
+          plan.map((b) => {
+            if (inPlace && b.kind === 'display' && b.box && !b.keepBase && !b.fixedBox) {
+              // A simple reversed chapter slug is already on a uniform plaque.
+              // Set it there instead of duplicating it as a marginal note.
+              if (!b.vertical && /第\s*[0-9０-９一二三四五六七八九十百]+\s*[话話章回卷巻]/u.test(b.text)) {
+                const [l, t, r, d] = b.box.map((v, i) => Math.round((v * (i % 2 ? height : width)) / 1000))
+                if (r > l && d > t) {
+                  const sample = ctx.getImageData(l, t, r - l, d - t).data
+                  let dark = 0
+                  for (let i = 0; i < sample.length; i += 4) if (sample[i + 1] < 34) dark++
+                  if (dark > sample.length * 0.15)
+                    return { ...b, kind: 'caption' as const, flow: 'horizontal' as const, lines: 1 }
+                }
+              }
+              if (!b.fixedFlow && b.vertical === false && b.lines && b.lines > 1)
+                return { ...b, flow: 'horizontal' as const }
+            }
+            return ids.has(b.id) ? { ...b, kind: 'display' as const } : b
+          })
         )
-          ids.add(b.id)
+        if (base) {
+          for (const [i, b] of blocks.entries()) if (b.keepBase) lettering[i] = base.lettering[i]
+        }
+        const placement = lettering.some((b) => b.kind === 'effect' || b.kind === 'display')
+          ? notePlacement(scan ?? ctx.getImageData(0, 0, width, height), inPlace, lettering)
+          : undefined
+        const pauses = new Set(
+          inPlace ? lettering.filter((b) => equivalentPause(b, scan)).map((b) => b.id) : []
+        )
+        return {
+          lettering,
+          pauses,
+          notes: graphicNotes(lettering, target, aspect, placement, inPlace, base?.notes),
+        }
       }
-      const lettering = separateDeliveries(
-        blocks.map((b) => (ids.has(b.id) ? { ...b, kind: 'display' as const } : b))
-      )
-      const placement = lettering.some((b) => b.kind === 'effect' || b.kind === 'display')
-        ? notePlacement(ctx.getImageData(0, 0, width, height))
-        : undefined
-      setPlan({ blocks, src, target, lettering, notes: graphicNotes(lettering, target, aspect, placement) })
+      // A manual lock includes the position chosen by the original page-wide
+      // layout. Reserve it before placing any neighbouring refined labels.
+      const base =
+        inPlace && blocks.some((b) => b.keepBase || b.fixedBox || b.fixedFill) ? calculate(false) : undefined
+      setPlan({ measured: true, blocks, src, target, ...calculate(inPlace, base) })
     }
     if (image.complete) check()
     else image.addEventListener('load', check)
     return () => image.removeEventListener('load', check)
-  }, [paper, blocks, aspect, src, target])
+  }, [paper, blocks, aspect, src, target, inPlace])
   return useMemo(() => {
     if (plan?.blocks === blocks && plan.src === src && plan.target === target) return plan
     const lettering = separateDeliveries(blocks)
-    return { lettering, notes: graphicNotes(lettering, target, aspect) }
+    return {
+      measured: false,
+      lettering,
+      pauses: new Set<string>(),
+      notes: graphicNotes(lettering, target, aspect),
+    }
   }, [blocks, plan, target, aspect, src])
 }
 
 export function InkText({
   line: b,
+  printed = false,
+  preservePause = false,
   note,
   target,
   width,
@@ -113,6 +166,8 @@ export function InkText({
   expand,
 }: {
   line: Block
+  printed?: boolean
+  preservePause?: boolean
   note?: Box
   target: string
   width: number
@@ -129,7 +184,9 @@ export function InkText({
   const graphic = !!note
   const angle = graphic ? 0 : b.angle || 0
   const sameMarks = (s: string) => s.normalize('NFKC').replace(/\s/g, '')
-  const unchanged = !!b.text && sameMarks(b.text) === sameMarks(b.zh) && !b.fixedBox && !b.solid
+  const unchanged =
+    (!!b.text && sameMarks(b.text) === sameMarks(b.zh) && !b.fixedBox && !b.solid) ||
+    (printed && preservePause)
   const box = note || b.box
   const verticalSource = isVertical(b, target, aspect)
   const shown = !!b.zh.trim() && !!box
@@ -152,10 +209,11 @@ export function InkText({
             target,
             box!,
             aspect,
-            graphic || solid ? undefined : sample
+            graphic || solid ? undefined : sample,
+            printed && !b.keepBase && kind === 'paper'
           )
         : null,
-    [aspect, box, shown, b, target, sample, graphic, note, solid, verticalSource]
+    [aspect, box, shown, b, target, sample, graphic, note, solid, verticalSource, printed, kind]
   )
   useLayoutEffect(() => {
     if (!shown || !box || solid || graphic || unchanged) {
@@ -283,9 +341,12 @@ export function InkText({
       shout ? 'shout' : '',
       strong ? 'heavy' : '',
       graphic ? 'graphic-note' : '',
+      printed && !b.keepBase ? 'collection-type' : '',
       unchanged ? 'original-mark' : '',
       lines.length > 1 && (aligned || b.kind === 'caption' || emphasized) ? 'align-start' : '',
     ].join(' '),
+    'data-ink-id': b.id,
+    'data-fixed': printed && b.fixedBox ? (b.solid ? 'solid' : 'paper') : undefined,
     'data-kind': surface,
     'data-face': face,
     'data-lettering': b.kind,

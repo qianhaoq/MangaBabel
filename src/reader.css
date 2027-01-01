@@ -1614,3 +1614,82 @@
 .ink-zh.vertical .comic-pause {
   text-orientation: sideways;
 }
+
+.edition-image {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.paper .edition-hotspot {
+  background: transparent;
+  cursor: zoom-in;
+}
+.dock-start .edition-status {
+  display: inline-flex;
+  flex: 0 0 auto;
+  gap: 5px;
+  align-items: center;
+  padding: 5px 8px;
+  background: #edf5ef;
+  border-radius: 6px;
+  color: #26654f;
+  font-size: 12px;
+  font-weight: 560;
+  white-space: nowrap;
+}
+.dock-start .edition-status:enabled:hover {
+  background: #deece3;
+}
+.dock-start .edition-status.fallback {
+  color: #8c501d;
+  background: #fff1dc;
+}
+.dock-start .edition-status.inspecting,
+.block-actions .keep-base {
+  color: var(--accent);
+  background: #feeee9;
+}
+@media (max-width: 1040px) {
+  .dock-start .edition-status span {
+    display: none;
+  }
+  .dock-start .edition-status {
+    padding: 5px;
+  }
+}
+@media (max-width: 560px) {
+  .dock-start {
+    gap: 4px;
+  }
+}
+.edition-print {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 8px 0 0;
+}
+.edition-print input[type='checkbox'] {
+  width: 15px;
+  height: 15px;
+  accent-color: var(--accent);
+  margin: 0;
+}
+
+.edition-gap {
+  position: absolute;
+  z-index: 2;
+  pointer-events: none;
+  outline: 2px dashed #cf6509;
+  outline-offset: 2px;
+  background: #fda40e1c;
+  border-radius: 3px;
+}
+.edition-flag {
+  height: 6px;
+  width: 6px;
+  display: inline-block;
+  border-radius: 50%;
+  background: #c76b16;
+}

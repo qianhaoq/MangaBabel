@@ -26,6 +26,8 @@
 
 **[MangaBabel 1.3.0][release]** includes *Night Mail*, a one-page story you can edit offline without an API key. The interface is currently in **Simplified Chinese**. This guide includes the labels you'll see on screen.
 
+**The 1.3.0 installers below use basic lettering.** Source version 1.4.0 on `main` adds [Collection lettering A](#collection-lettering-a). You can [build the desktop app with the local runtime](collection/README.md#开发与打包) on an Apple silicon Mac.
+
 | Platform | Download |
 | :--- | :--- |
 | **macOS** | [Apple silicon DMG][mac-arm] · [Intel DMG][mac-intel] |
@@ -58,7 +60,7 @@ The last ferry has left. “Now what?” asks the penguin. Try giving the courie
 <details>
 <summary><strong>What if the text is cramped or covers the drawing?</strong></summary>
 
-MangaBabel estimates the size, weight, spacing and direction of the original type. Illustrated sound effects can keep their artwork with small translated notes alongside. Edits are stored separately from the original page.
+MangaBabel estimates the size, weight, spacing and direction of the original type. Illustrated sound effects can keep their artwork with small translated notes alongside. Editing and refinement leave the library image intact. Keep the source files too, since import may resize images and encode them as JPEG.
 
 In **校对译文** (Edit), click a line number to find its bubble, move the box or insert a line break. Use **横 / 竖** for horizontal or vertical text. Automatic cleanup can leave marks on complex screentones. Adjust the box or click the swatch to cycle through black, white and automatic backgrounds.
 
@@ -97,6 +99,17 @@ The 14 starter titles use Japanese volume 1 covers fetched from Shueisha and cac
 Official readers open in an isolated guest session. Access depends on the publisher, region and availability window. For other sites, bookmark the URL and attach pages you have permission to use. The repository and installers contain no publisher covers or manga pages.
 
 </details>
+
+## Collection lettering A
+
+**A typesets the words in your saved draft.** It removes source lettering and repairs screentones locally. The image model repairs the background, and local fonts render the text. Desktop builds of 1.4 with the runtime enable A by default for Simplified Chinese, Traditional Chinese and Cantonese in traditional characters. Turn it off in **翻译设置 → 收藏级汉化 · A** (Translation settings).
+
+1. **Refine.** Open a translated page with text boxes or choose **更多翻译选项 → 精修整话** (More translation options → Refine chapter). This works offline on saved drafts without translation fees. Translate missing pages separately.
+2. **Check.** Hold Space for the original. Click **收藏级 A** to inspect the cleaned background, especially small print, outlines and screentones. Review **疑似漏框** (possible missing text). **补框** creates an empty box for you to fill in.
+3. **Edit.** Live lettering appears during editing. Save to refresh the rendered page. Choose **保留基础排字** to keep basic lettering on an individual block. If refinement fails, the reader uses basic lettering for that page.
+4. **Print.** Printing and Save as PDF use the same rendered pages by default. If a page fails, uncheck **使用收藏级 A 成稿** to print with basic lettering.
+
+Web mode, desktop builds without the runtime and other languages use basic lettering. [Requirements, limits and verification](collection/README.md)
 
 ## Read across chapters
 
@@ -150,6 +163,7 @@ Adding books, calling the translator and changing saved preferences each have th
 ## Data and privacy
 
 - **On your device** — The library, pages, drafts, story memory and glossary live in a local SQLite database. Accessing publisher covers, catalogs and online readers requires a network connection.
+- **Rendered pages** — `library/editions` stores local images, cleaned backgrounds and detection data. These may contain manga content. SQLite backups exclude this cache. Restoring the library lets you regenerate it from saved pages and drafts.
 - **Shared with a model** — Cloud translation sends selected images, text, terms and prior scene and character notes for this series directly to your provider. A chapter job can include up to three lines from the preceding page of that job. Select a bubble to limit the image area sent.
 - **API keys** — A key lasts for the current session by default. On supported systems, **记住密钥** (Remember key) saves it separately using [Electron safeStorage](https://www.electronjs.org/docs/latest/api/safe-storage). Library backups and DSH tools exclude API keys.
 
@@ -176,6 +190,8 @@ cd MangaBabel
 npm ci
 npm run desktop
 ```
+
+These commands start a basic desktop build. To use A, [stage the local runtime](collection/README.md#开发与打包), set `MANGABABEL_COLLECTION_RUNTIME` and launch with `npm run desktop`. Run `npm run test:collection` separately to verify the setup in an isolated library.
 
 [Development, tests and packaging](docs/development.md) · [Lettering engine](src/lettering.ts) · [Cover sources](docs/artwork.md#封面来源) · [Report an issue][issues]
 

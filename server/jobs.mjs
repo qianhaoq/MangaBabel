@@ -7,6 +7,40 @@ import { readPublicPage } from './reader.mjs'
 import { ready } from './providers.mjs'
 import { runModel, normalizeBlocks } from './translate.mjs'
 
+import { printable } from './collection.mjs'
+
+let collection,
+  closing = false,
+  finished
+export function useCollection(service) {
+  closing = false
+  collection = service
+}
+
+async function finishEdition(job, cfg, page, signal) {
+  signal.throwIfAborted()
+  if (!collection?.status.available || cfg.collection === false || !printable(page)) return
+  setJob(job, { message: '正在本机精修第 ' + page.idx + ' 页' })
+  try {
+    const result = await collection.render(
+      job.bookId,
+      page.idx,
+      page.target,
+      page.version,
+      signal,
+      job.mode !== 'edition'
+    )
+    job.rendered = (job.rendered || 0) + 1
+    job.retouched = (job.retouched || 0) + result.count
+    if (result.review.length) (job.reviewPages ??= []).push(page.idx)
+    if (result.unboxed?.length) (job.inspectPages ??= []).push(page.idx)
+  } catch {
+    signal.throwIfAborted()
+    ;(job.fallbackPages ??= []).push(page.idx)
+  }
+  signal.throwIfAborted()
+}
+
 const pendingPages = new Map()
 export async function ensurePage(id, n, target = store.activeTarget()) {
   const b = store.book(id)
@@ -48,9 +82,17 @@ function setJob(j, patch) {
   return j
 }
 export function enqueue(id, input, cfg = store.settings()) {
+  check(!closing, '漫画塔正在退出。', 503)
   const b = store.book(id, cfg.target)
-  check(ready(cfg), '请先在翻译设置里填入云端 API 密钥。')
-  const mode = ['page', 'chapter', 'region'].includes(input.mode) ? input.mode : 'page'
+  const onlyEdition = input.mode === 'edition'
+  if (onlyEdition) {
+    check(collection?.status.available && cfg.collection !== false, '请先启用本机收藏级汉化。')
+    check(
+      ['zh-Hans', 'zh-Hant', 'yue-Hant'].includes(cfg.target) && b.translated > 0,
+      '这部作品还没有可用的中文译稿。'
+    )
+  } else check(ready(cfg), '请先在翻译设置里填入云端 API 密钥。')
+  const mode = ['page', 'chapter', 'region', 'edition'].includes(input.mode) ? input.mode : 'page'
   const n = Number(input.page || 1)
   check(Number.isInteger(n) && n >= 1 && n <= (b.total || 1), '无效页码')
   const selection = mode === 'region' ? normalizeBlocks([{ box: input.box, text: 'selection' }])[0].box : null
@@ -60,7 +102,7 @@ export function enqueue(id, input, cfg = store.settings()) {
       r &&
       r.job.bookId === id &&
       r.cfg.target === cfg.target &&
-      (r.job.mode === 'chapter' || mode === 'chapter' || r.job.page === n)
+      (['chapter', 'edition'].includes(r.job.mode) || mode === 'chapter' || onlyEdition || r.job.page === n)
   )
   if (existing) throw new AppError('此页已在翻译队列中，请稍候。', 409)
   const j = {
@@ -71,16 +113,16 @@ export function enqueue(id, input, cfg = store.settings()) {
     mode,
     page: n,
     selection,
-    total: mode === 'chapter' ? b.total || 1 : 1,
+    total: onlyEdition ? b.translated : mode === 'chapter' ? b.total || 1 : 1,
     done: 0,
     current: n,
     status: 'queued',
     createdAt: Date.now(),
-    engine: cfg.model,
+    engine: onlyEdition ? '收藏级 A' : cfg.model,
     target: cfg.target,
-    provider: cfg.provider,
+    provider: onlyEdition ? 'local' : cfg.provider,
     error: '',
-    message: '等待翻译',
+    message: onlyEdition ? '等待本机精修' : '等待翻译',
   }
   const ctrl = new AbortController()
   store.saveJob(j)
@@ -113,13 +155,56 @@ export function cancel(id) {
 export function inUse(id) {
   return [running, ...queue].some((j) => j && j.job.bookId === id)
 }
+export function stopJobs() {
+  closing = true
+  while (queue.length) cancel(queue[0].job.id)
+  if (!running) return
+  const done = new Promise((resolve) => {
+    finished = resolve
+  })
+  running.ctrl.abort()
+  return done
+}
 async function drain() {
-  if (running || !queue.length) return
+  if (closing || running || !queue.length) return
   running = queue.shift()
   const { job: j, cfg, ctrl } = running
   const signal = ctrl.signal
   try {
     setJob(j, { status: 'running', message: '正在读取页面', startedAt: Date.now() })
+    // Local-only command. Never load an uncached page, run a language
+    // model or overwrite a saved translation, even if the binding changes.
+    if (j.mode === 'edition') {
+      const drafts = store.pageList(j.bookId, cfg.target).filter((p) => p.translatedAt)
+      setJob(j, { total: drafts.length })
+      for (const record of drafts) {
+        signal.throwIfAborted()
+        const p = store.pageInfo(j.bookId, record.idx, cfg.target)
+        check(
+          p?.version === record.version &&
+            store.settings().target === cfg.target &&
+            store.settings().collection !== false,
+          '本话译稿或精修设置已改变，请重新启动。',
+          409
+        )
+        setJob(j, { current: p.idx, message: '正在检查第 ' + p.idx + ' 页' })
+        await finishEdition(j, cfg, p, signal)
+        if (!printable(p)) j.preserved = (j.preserved || 0) + 1
+        setJob(j, { done: j.done + 1 })
+      }
+      const missed = j.fallbackPages?.length || 0
+      check(!missed || j.rendered, '本地精修未能完成，已保留全部原稿和基础排字。', 503)
+      setJob(j, {
+        status: 'completed',
+        message:
+          '本地精修完成 · ' +
+          (j.retouched || 0) +
+          ' 处精修' +
+          (missed ? ' · ' + missed + ' 页使用基础排字' : ''),
+        endedAt: Date.now(),
+      })
+      return
+    }
     const chapter = j.mode === 'chapter'
     // Never send past drafts, proofreader edits or another provider's output
     // to a cloud engine. Only carry over its immediately preceding response.
@@ -169,7 +254,7 @@ async function drain() {
           signal.throwIfAborted()
         }
         if (j.mode === 'region') check(blocks.length > 0, '选区内没有识别到文字，请扩大范围重试。')
-        store.saveBlocks(
+        p = store.saveBlocks(
           book.id,
           n,
           j.mode === 'region' ? [...p.blocks, ...blocks] : blocks,
@@ -182,9 +267,16 @@ async function drain() {
           context = blocks.filter((b) => b.text && b.kind !== 'effect' && b.kind !== 'display').slice(-3)
         }
       } else context = []
+      await finishEdition(j, cfg, p, signal)
       setJob(j, { done: i })
     }
-    setJob(j, { status: 'completed', message: '已完成', endedAt: Date.now() })
+    setJob(j, {
+      status: 'completed',
+      message: j.fallbackPages?.length
+        ? '翻译已完成 · ' + j.fallbackPages.length + ' 页使用基础排字'
+        : '已完成',
+      endedAt: Date.now(),
+    })
   } catch (e) {
     if (signal.aborted) setJob(j, { status: 'cancelled', message: '已停止', endedAt: Date.now() })
     else {
@@ -198,7 +290,9 @@ async function drain() {
     }
   } finally {
     running = undefined
-    setImmediate(drain)
+    finished?.()
+    finished = undefined
+    if (!closing) setImmediate(drain)
   }
 }
 export async function translateText(input, signal, cfg = store.settings()) {

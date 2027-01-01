@@ -590,6 +590,14 @@ export function SettingsModal({ state: s, actions: a, status, tab }: Props) {
                 <small className="pref-muted">此模型只支持文字，可在更多选项中选择识图模型。</small>
               ) : null}
             </div>
+            {s.collection?.available && (
+              <Switch
+                label="收藏级汉化 · A"
+                hint="中文译稿在本机擦字、修复网点和排版。阅读和打印共用成稿，精修无需额外调用模型服务。"
+                value={cfg.collection !== false}
+                onChange={(collection) => modify({ collection })}
+              />
+            )}
             <details className="advanced">
               <summary>
                 <SlidersHorizontal size={15} />
