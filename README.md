@@ -143,12 +143,14 @@ Apple 芯片版已在 Mac 上实机运行，Intel 版通过 Rosetta 测试。Win
 
 ## DSH 插件
 
-漫画塔与 [DeepSeek Harness][harness] 需要运行在同一台电脑上。[下载插件 1.0.0][dsh] 后，在下载目录打开终端，安装到 `web` 配置并启动 DSH。使用其他配置时，将 `web` 换成对应的配置名。
+漫画塔与 [DeepSeek Harness][harness] 需要运行在同一台电脑上。在 DSH 的 **插件** 页面输入 npm 包名 `dsh-mangababel` 安装。以后点 **刷新 → 漫画塔 → 更新到…** 并确认。也可在终端安装到 `web` 配置并启动 DSH。使用其他配置时，将 `web` 换成对应的配置名。
 
 ```sh
-dsh plugin --profile web add ./dsh-mangababel-1.0.0.tgz
+dsh plugin --profile web add dsh-mangababel@latest
 dsh web
 ```
+
+插件单独发布，书库仍由桌面端管理。之前从[离线包][dsh]安装的用户先在同一配置中切换到 npm 包一次。
 
 打开漫画塔的 **DSH 插件 → 启用 DSH**。每次启动默认关闭。启用后，可以直接让 DSH 打开已收藏的页面。
 
