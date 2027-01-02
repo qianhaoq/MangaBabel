@@ -7,11 +7,13 @@
 在终端安装到 web 配置，随后重启 DSH。使用其他配置时，将 web 换成你的配置名。
 
 ```sh
-dsh plugin --profile web add https://github.com/qianhaoq/MangaBabel/releases/download/v1.0.0/dsh-mangababel-1.0.0.tgz
+dsh plugin --profile web add dsh-mangababel@latest
 dsh web
 ```
 
-也可以[下载插件压缩包](https://github.com/qianhaoq/MangaBabel/releases/download/v1.0.0/dsh-mangababel-1.0.0.tgz)，在下载目录使用 `dsh plugin --profile web add ./dsh-mangababel-1.0.0.tgz`。
+也可以在 DSH 的 **插件** 页面使用 npm 包名 `dsh-mangababel` 安装。点击 **刷新 → 漫画塔 → 更新到…** 并确认，即可更新兼容当前宿主的插件。插件独立发版，无需等待桌面端更新。之前从源码或本地归档安装的用户先在同一配置中切换到 npm 包一次。保留原书库和权限配置。
+
+需要离线安装时，可以[下载插件压缩包](https://github.com/qianhaoq/MangaBabel/releases/download/v1.0.0/dsh-mangababel-1.0.0.tgz)，在下载目录使用 `dsh plugin --profile web add ./dsh-mangababel-1.0.0.tgz`。
 
 打开漫画塔的 **DSH 插件** 面板，开启 **启用 DSH**。书架和对白默认只读。需要时分别开启添加收藏、调用翻译或修改翻译偏好。桌面端保存 API Key，插件无需填写漫画塔的密钥。DSH 自身使用的模型由 DSH 单独配置。
 
@@ -42,6 +44,6 @@ dsh web
 
 ## English
 
-The tested host is DSH `0.4.0-rc.2` with Node.js `^24.22.3 || >=26.13.1`. Install the bundle with the command above, restart the selected DSH profile, then enable DSH in the desktop app on the same machine. The bridge is read-only by default. Grant separate permissions for bookmarks, billable translations and preference changes. Desktop credentials are never passed to the plugin. Titles and dialogue may enter the DSH model context. Use only trusted profiles. See the [English guide](https://github.com/qianhaoq/MangaBabel/blob/main/README.en.md).
+The tested host is DSH `0.4.0-rc.2` with Node.js `^24.22.3 || >=26.13.1`. For compatible updates, install from npm, refresh **Plugins** and choose **Update to…**. The plugin ships independently of the desktop app. Install the bundle with the command above, restart the selected DSH profile, then enable DSH in the desktop app on the same machine. The bridge is read-only by default. Grant separate permissions for bookmarks, billable translations and preference changes. Desktop credentials are never passed to the plugin. Titles and dialogue may enter the DSH model context. Use only trusted profiles. See the [English guide](https://github.com/qianhaoq/MangaBabel/blob/main/README.en.md).
 
 MIT · [DeepSeek Harness plugin format](https://github.com/deepseek-ai/deepseek-harness/blob/master/docs/user/develop/basic/publish.zh.md)

@@ -143,10 +143,10 @@ The test sends one English sentence. Pages require image input and structured ou
 
 ## DSH plugin
 
-[Download plugin 1.0.0][dsh] on the computer running both MangaBabel and [DeepSeek Harness][harness]. Open a terminal in the download folder and run these commands. Replace `web` with your profile name if needed.
+On the computer running both MangaBabel and [DeepSeek Harness][harness], install `dsh-mangababel` from npm in **Plugins**. Refresh the list and choose **Update to…** to confirm a compatible update. This plugin ships independently of the desktop app. If you installed the [offline archive][dsh], switch to npm once in the same profile. You can also run these commands. Replace `web` with your profile name if needed.
 
 ```sh
-dsh plugin --profile web add ./dsh-mangababel-1.0.0.tgz
+dsh plugin --profile web add dsh-mangababel@latest
 dsh web
 ```
 
