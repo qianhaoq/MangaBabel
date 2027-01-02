@@ -11,7 +11,7 @@ dsh plugin --profile web add dsh-mangababel@latest
 dsh web
 ```
 
-也可以在 DSH 的 **插件** 页面使用 npm 包名 `dsh-mangababel` 安装。点击 **刷新 → 漫画塔 → 更新到…** 并确认，即可更新兼容当前宿主的插件。插件独立发版，无需等待桌面端更新。之前从源码或本地归档安装的用户先在同一配置中切换到 npm 包一次。保留原书库和权限配置。
+也可以在 DSH 的 **插件** 页面使用 npm 包名 `dsh-mangababel` 安装。点击 **刷新**，打开 `dsh-mangababel`，点 **升级到…** 并确认 **更新**，即可更新兼容当前宿主的插件。插件独立发版，无需等待桌面端更新。之前从源码或本地归档安装的用户先在同一配置中切换到 npm 包一次。保留原书库和权限配置。
 
 需要离线安装时，可以[下载插件压缩包](https://github.com/qianhaoq/MangaBabel/releases/download/v1.0.0/dsh-mangababel-1.0.0.tgz)，在下载目录使用 `dsh plugin --profile web add ./dsh-mangababel-1.0.0.tgz`。
 
