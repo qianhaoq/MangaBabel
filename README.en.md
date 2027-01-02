@@ -143,10 +143,13 @@ The test sends one English sentence. Pages require image input and structured ou
 
 ## DSH plugin
 
-On the computer running both MangaBabel and [DeepSeek Harness][harness], install `dsh-mangababel` from npm in **Plugins**. Refresh the list and choose **Update to…** to confirm a compatible update. This plugin ships independently of the desktop app. If you installed the [offline archive][dsh], switch to npm once in the same profile. You can also run these commands. Replace `web` with your profile name if needed.
+On the computer running both MangaBabel and [DeepSeek Harness][harness], install `dsh-mangababel` from npm in **Plugins**. Refresh the list and choose **Update to…** to confirm a compatible update. This plugin ships independently of the desktop app. To install from the terminal, use the commands below. Replace `web` with your profile name if needed.
+
+For an [offline archive][dsh] or local checkout, close DSH and run these commands once in the same profile. They look up the exact npm version first because pnpm can resolve `@latest` to an older release during its waiting period.
 
 ```sh
-dsh plugin --profile web add dsh-mangababel@latest
+plugin_version=$(npm view dsh-mangababel@latest version --prefer-online)
+dsh plugin --profile web add "dsh-mangababel@${plugin_version:?}" --save-exact
 dsh web
 ```
 
